@@ -3,7 +3,7 @@
   "name": "io.github.mdefrance/autocarver",
   "description": "Qualify dataset columns and process them against a target with AutoCarver, fully on your machine.",
   "version": "8.0.0",
-  "websiteUrl": "https://autocarver.readthedocs.io/en/latest/mcp.html",
+  "websiteUrl": "https://autocarver.readthedocs.io/en/stable/mcp.html",
   "repository": {
     "url": "https://github.com/mdefrance/AutoCarver",
     "source": "github"

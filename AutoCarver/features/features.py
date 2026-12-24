@@ -20,6 +20,7 @@ from AutoCarver.features.quantitatives import (
     get_datetime_features,
     get_quantitative_features,
 )
+from AutoCarver.features.quantitatives.datetime_feature import Resolution
 from AutoCarver.features.utils.base_feature import BaseFeature
 from AutoCarver.features.utils.grouped_list import GroupedList
 from AutoCarver.utils import check_config_keys
@@ -85,6 +86,9 @@ class FeaturesConfig(TypedDict, total=False):
     feature. Every key is optional (``nan``/``default``: ``None``, the flags: ``False``),
     e.g. ``Features(categoricals=[...], config={"default": "__OTHER__"})``. Unknown keys
     raise a ``TypeError``.
+
+    ``datetime_resolution`` sets :class:`DatetimeFeature`'s ``resolution`` for every datetime
+    feature (left out or ``None``: each feature keeps its own, ``"s"`` by default).
     """
 
     nan: str | None
@@ -94,6 +98,7 @@ class FeaturesConfig(TypedDict, total=False):
     has_nan: bool
     has_default: bool
     dropna: bool
+    datetime_resolution: Resolution | None
 
 
 def infer_feature_kind(dtype) -> str | None:
@@ -116,6 +121,14 @@ def infer_feature_kind(dtype) -> str | None:
     return None
 
 
+def _as_comparable_utc(timestamp: pd.Timestamp) -> pd.Timestamp:
+    """Tz-naive UTC version of a ``Timestamp``, so that naive and aware columns can be ordered.
+
+    pandas refuses to compare tz-naive and tz-aware timestamps; naive ones are read as UTC.
+    """
+    return timestamp if timestamp.tzinfo is None else timestamp.tz_convert("UTC").tz_localize(None)
+
+
 def _resolve_datetime_references(X: pd.DataFrame, datetime_cols: list[str]) -> dict[str, str]:
     """Picks a ``reference_date`` for each auto-detected datetime column.
 
@@ -128,7 +141,9 @@ def _resolve_datetime_references(X: pd.DataFrame, datetime_cols: list[str]) -> d
     representatives = {col: X[col].max() for col in datetime_cols}
     anchor_candidates = [col for col in datetime_cols if pd.notna(representatives[col])]
 
-    anchor = max(anchor_candidates, key=lambda col: representatives[col]) if anchor_candidates else None
+    anchor = (
+        max(anchor_candidates, key=lambda col: _as_comparable_utc(representatives[col])) if anchor_candidates else None
+    )
 
     references: dict[str, str] = {}
     for col in datetime_cols:
@@ -232,7 +247,7 @@ class Features:
             Values are discretized as the number of seconds elapsed since ``reference_date``.
             Each feature is versioned ``"<column>__ref=<reference_date>"``: use that version to
             look the feature up and to read its carved column (the raw column is left as is).
-            A column may be listed several times with different ``reference_date``s.
+            A column may be listed several times with different ``reference_date`` values.
 
         nested : dict[str, list[str]], optional
             Nested features as ``{output column: [parent columns coarser-ward]}``, by default
@@ -884,6 +899,7 @@ def apply_collection_state(features: list[BaseFeature], config: FeaturesConfig) 
     # construction time (the dropna/ordinal_encoding setters would otherwise raise).
     check_config_keys(config, FeaturesConfig, "FeaturesConfig")
     nan, default = config.get("nan"), config.get("default")
+    datetime_resolution = config.get("datetime_resolution")
     for feature in features:
         if nan is not None:
             feature.nan = nan
@@ -905,6 +921,9 @@ def apply_collection_state(features: list[BaseFeature], config: FeaturesConfig) 
 
         if config.get("is_fitted", False):
             feature.is_fitted = True
+
+        if datetime_resolution is not None and isinstance(feature, DatetimeFeature):
+            feature.resolution = datetime_resolution
 
 
 def get_names(features: list[BaseFeature]) -> list[str]:

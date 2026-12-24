@@ -68,7 +68,8 @@ class ProcessingConfig(TypedDict, total=False):
     search found nothing viable with the ``min_freq`` veto waived. Rescued
     combinations must still show distinct target rates and preserve train/dev
     rank ordering on ``X_dev`` and every CV fold — with no validation view the
-    rescue is skipped. Off by default.
+    rescue is skipped. Off by default for discretizers, on by default for
+    carvers.
 
     ``dp_escalate`` controls the DP combination-search fallback. When the search
     finds nothing robust in the initial ``dp_top_k_initial`` candidates,
@@ -218,7 +219,7 @@ class BaseDiscretizer(ABC, BaseEstimator, TransformerMixin):
 
     Examples
     --------
-    See `Discretizers examples <https://autocarver.readthedocs.io/en/latest/index.html>`_
+    See `Discretizers examples <https://autocarver.readthedocs.io/en/stable/index.html>`_
     """
 
     __name__ = "BaseDiscretizer"
@@ -598,11 +599,18 @@ class BaseDiscretizer(ABC, BaseEstimator, TransformerMixin):
         # drops. ``where`` fills the same positions with the same values and never downcasts, so it
         # is both quiet today and stable across that change. Nothing here wanted the downcast --
         # ordinal-encoded columns are cast to numeric explicitly just below.
+        #
+        # When nans are not dropped, an unmapped ``feature.nan`` (a custom sentinel such as
+        # ``"missing"``) is not restored: it is left as NaN, like a real NaN, instead of breaking the
+        # numeric cast (``unfillna`` would have turned it into NaN anyway).
         for feature in qualitatives:
             col = sample.X[feature.version]
             mapped = col.map(feature.label_per_value)
             if mapped.isna().any():
-                mapped = mapped.where(mapped.notna(), col)
+                use_mapped = mapped.notna()
+                if feature.has_nan and not feature.dropna:
+                    use_mapped |= col == feature.nan
+                mapped = mapped.where(use_mapped, col)
             sample.X[feature.version] = mapped
 
         # ordinal_encoding produces integer labels, but the in-place ``replace`` above keeps the
