@@ -20,8 +20,9 @@ from AutoCarver.combinations.utils.combinations import (
     xagg_apply_combination,
 )
 from AutoCarver.combinations.utils.dp import sort_key
+from AutoCarver.combinations.utils.significance import signal_p_value
 from AutoCarver.combinations.utils.target_rate import TargetRate, XAgg
-from AutoCarver.combinations.utils.testing import Keys, is_viable, test_viability
+from AutoCarver.combinations.utils.testing import Keys, Messages, is_viable, test_viability
 from AutoCarver.features import BaseFeature, GroupedList
 
 
@@ -459,6 +460,7 @@ class CombinationEvaluator(ABC, Generic[XAgg]):
         folds_xagg: list[pd.Series | pd.DataFrame | None] | None = None,
         rescue: bool = False,
         dp_escalate: bool = True,
+        signal_alpha: float | None = None,
     ) -> dict | None:
         """Computes the best combination of modalities for the feature.
 
@@ -498,6 +500,10 @@ class CombinationEvaluator(ABC, Generic[XAgg]):
             tested-combination budget (×4 per round) and retries until a robust
             combination is found or the DP is exhausted; ``False`` stops at the
             initial batch and emits a warning on that first fail.
+        signal_alpha : float, optional
+            Level of the test run before the search (see :ref:`SignalTest`): the
+            feature is rejected without searching when its best possible grouping
+            does no better than on shuffled targets. ``None`` (default) skips it.
         """
 
         self.max_n_mod = max_n_mod
@@ -512,6 +518,10 @@ class CombinationEvaluator(ABC, Generic[XAgg]):
 
         # setting samples
         self.samples.set(train=xagg, dev=xagg_dev, folds=folds_xagg)
+
+        # no signal at all -> any grouping passing the vetoes would do so by luck
+        if signal_alpha is not None and not self._has_signal(signal_alpha):
+            return None
 
         # getting best combination without NaNs
         best_combination = self._get_best_combination_non_nan()
@@ -534,6 +544,47 @@ class CombinationEvaluator(ABC, Generic[XAgg]):
                 self._rescue_mode = False
 
         return best_combination
+
+    def _has_signal(self, signal_alpha: float) -> bool:
+        """Tests the feature's association with the target, historizing a rejection."""
+        train, dev = self._target_level_counts()
+        labels = list(train.index)
+        nan_row = labels.index(self.feature.nan) if self.feature.nan in labels else None
+        p_value = signal_p_value(
+            train.to_numpy(dtype=float),
+            None if dev is None else dev.to_numpy(dtype=float),
+            max_n_mod=self.max_n_mod,
+            alpha=signal_alpha,
+            nan_row=nan_row,
+            ordered_target=self.is_y_continuous or self.is_y_ordinal,
+            # their modalities were sorted by target rate, which is part of the search
+            sort_modalities=self.feature.is_categorical or self.feature.is_nested,
+        )
+        if p_value <= signal_alpha:
+            return True
+
+        self.target_rate.fit_reference(self.samples.train.xagg)  # type: ignore
+        self._historize_raw_combination()
+        message = f"{Messages.NO_SIGNAL.value.format(signal_alpha=signal_alpha)} (p={p_value:.2f})"
+        self.feature.historize(
+            {
+                "info": "Not viable",
+                "combination": {modality: modality for modality in labels},
+                Keys.VIABLE.value: False,
+                "train": {Keys.VIABLE.value: False, Keys.INFO.value: message},
+                "dev": {Keys.VIABLE.value: None},
+                "n_mod": len(labels),
+                "dropna": nan_row is not None,
+            }
+        )
+        return False
+
+    def _target_level_counts(self) -> tuple[pd.DataFrame, pd.DataFrame | None]:
+        """Raw train and dev crosstabs (modality x target level), aligned on train's."""
+        train = self.samples.train.xagg
+        if not self.samples.dev.has_xagg:
+            return train, None  # type: ignore
+        return train, self.samples.dev.xagg.reindex(index=train.index, columns=train.columns, fill_value=0)  # type: ignore
 
     def _test_viability_train(self, combination: dict) -> dict:
         """Testing the viability of the combination on xagg_train.

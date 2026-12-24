@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from pytest import FixtureRequest, fixture, raises
+from pytest import FixtureRequest, fixture, mark, raises
 from sklearn.utils.validation import check_is_fitted
 
 from AutoCarver.carvers.multiclass_carver import MulticlassCarver
@@ -19,6 +19,8 @@ from AutoCarver.combinations import (
 )
 from AutoCarver.discretizers import ProcessingConfig
 from AutoCarver.features import Features
+
+pytestmark = mark.usefixtures("without_signal_test")
 
 
 @fixture(params=[CramervMulticlassCombinations, TschuprowtMulticlassCombinations])

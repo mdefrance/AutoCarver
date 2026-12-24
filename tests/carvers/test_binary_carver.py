@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pandas as pd
 from pandas.api.types import is_numeric_dtype
-from pytest import FixtureRequest, fixture, raises
+from pytest import FixtureRequest, fixture, mark, raises
 from sklearn.model_selection import StratifiedKFold
 
 from AutoCarver import BinaryCarver
@@ -18,6 +18,8 @@ from AutoCarver.combinations import (
 from AutoCarver.config import Constants
 from AutoCarver.discretizers import ProcessingConfig
 from AutoCarver.features import DatetimeFeature, Features, OrdinalFeature
+
+pytestmark = mark.usefixtures("without_signal_test")
 
 
 @fixture(params=[CramervCombinations, TschuprowtCombinations])

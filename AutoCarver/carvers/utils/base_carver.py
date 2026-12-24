@@ -97,6 +97,7 @@ def _carve_feature_worker(
     min_freq_alpha: float,
     rescue: bool,
     dp_escalate: bool,
+    signal_alpha: float | None,
 ) -> tuple[BaseFeature, bool]:
     """Picklable worker: scores best combination for a single feature.
 
@@ -119,6 +120,7 @@ def _carve_feature_worker(
         folds_xagg=folds_xagg,
         rescue=rescue,
         dp_escalate=dp_escalate,
+        signal_alpha=signal_alpha,
     )
     return feature, best is not None
 
@@ -469,7 +471,8 @@ class BaseCarver(BaseDiscretizer, ABC):
         """Finds the combination of modalities of X that provides the best association with y.
         If provided, X_dev set should be large enough to have the same distribution as X.
 
-        Features for which no candidate combination survives the viability filter
+        Features with no significant association with ``y`` (see :ref:`SignalTest`), and
+        those for which no candidate combination survives the viability filter
         (Wilson ``min_freq`` on train + dev, distinct target rates, train/dev rank
         preservation) are dropped from ``self.features`` and retained on
         ``self.dropped_features``. With ``ProcessingConfig(n_jobs=k)`` and
@@ -667,6 +670,7 @@ class BaseCarver(BaseDiscretizer, ABC):
             min_freq_alpha=self.config["min_freq_alpha"],
             rescue=bool(self.config["rescue_rare"]),
             dp_escalate=self.config["dp_escalate"],
+            signal_alpha=self.config["signal_alpha"],
         )
 
         with Pool(processes=self.config["n_jobs"]) as pool:
@@ -723,6 +727,7 @@ class BaseCarver(BaseDiscretizer, ABC):
             folds_xagg=self._folds_for_feature(xaggs_folds, feature.version),
             rescue=bool(self.config["rescue_rare"]),
             dp_escalate=self.config["dp_escalate"],
+            signal_alpha=self.config["signal_alpha"],
         )
 
         # printing carved distribution, for found, suitable combination
@@ -866,6 +871,7 @@ class BaseCarver(BaseDiscretizer, ABC):
             rescue_rare=config_data.get("rescue_rare"),  # None → carver default
             min_freq_alpha=config_data.get("min_freq_alpha", 0.05),
             dp_escalate=config_data.get("dp_escalate", False),
+            signal_alpha=config_data.get("signal_alpha", 0.05),
             y_level_scores=(
                 None if config_data.get("y_level_scores") is None else dict(map(tuple, config_data["y_level_scores"]))
             ),

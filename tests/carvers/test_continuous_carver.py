@@ -4,7 +4,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from pytest import FixtureRequest, fixture, raises
+from pytest import FixtureRequest, fixture, mark, raises
 
 from AutoCarver import ContinuousCarver
 from AutoCarver.carvers.continuous_carver import get_target_values_by_modality
@@ -18,6 +18,8 @@ from AutoCarver.combinations import (
 from AutoCarver.config import Constants
 from AutoCarver.discretizers import ProcessingConfig
 from AutoCarver.features import Features, OrdinalFeature
+
+pytestmark = mark.usefixtures("without_signal_test")
 
 
 def test_get_target_values_by_modality_basic():
