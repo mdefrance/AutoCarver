@@ -399,3 +399,18 @@ def test_fit_is_fitted_after_fit():
     carver = MulticlassCarver(features=Features(categoricals=["signal", "noise"]), min_freq=0.1, max_n_mod=4)
     carver.fit(X, y)
     check_is_fitted(carver)
+
+
+def test_nested_feature(evaluator: CombinationEvaluator):
+    """Nested buckets are sorted for a multiclass target, which has no mean target rate."""
+    X, y = _multiclass_dataset(3)
+    rng = np.random.default_rng(0)
+    X["fine"] = X["signal"] + rng.choice(["_1", "_2"], size=len(X))
+    carver = MulticlassCarver(
+        features=Features(nested={"fine": ["signal"]}), min_freq=0.1, max_n_mod=4, combination_evaluator=evaluator
+    )
+    X_transformed = carver.fit_transform(X, y)
+
+    # parents carry the signal: both halves of a parent land in the same bucket
+    assert "fine" in carver.features
+    assert pd.crosstab(X["signal"], X_transformed["fine"]).gt(0).sum(axis=1).eq(1).all()
