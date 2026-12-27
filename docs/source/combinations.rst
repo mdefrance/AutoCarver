@@ -793,9 +793,10 @@ the best candidates without materialising every consecutive partition.
   top-K approximation otherwise (progressive doubling makes it exhaustive in the
   worst case, exactly as in the binary/continuous DPs).
 
-The :ref:`NaN fan-out <DPTopK>` is **not** re-implemented: it runs after this DP
-has applied the best non-NaN grouping, over the already-small grouped label set,
-so the inherited enumerate-and-score path is cheap there.
+The :ref:`NaN fan-out <DPTopK>` runs after this DP has applied the best non-NaN
+grouping, over the already-small grouped label set, so the inherited
+enumerate-and-score path is cheap there. When no non-NaN grouping is viable, the
+missing values are fanned out around the DP's best partitions instead.
 
 
 .. _KendallTauCCombinations:
@@ -826,4 +827,53 @@ Somers' D Combinations
 See :ref:`somersd` for more details on the metric.
 
 .. autoclass:: AutoCarver.combinations.SomersDCombinations
+    :members: save, load
+
+
+.. _BicCombinations:
+
+BIC (all tasks)
+---------------
+
+Every carver also accepts a BIC-based evaluator, which ranks a grouping by what it
+gains over not using the feature at all:
+
+.. math::
+
+    \text{gain} = \underbrace{D_1 - D_k}_{\text{deviance removed}}
+    - \underbrace{\log(n)\, p\, (k - 1)}_{\text{cost of } k \text{ groups}}
+
+* For binary, multiclass and ordinal targets, :math:`D` is the deviance (minus twice the
+  log-likelihood) of the class frequencies of each group, and :math:`p` the number of classes
+  minus one. The order of ordinal levels is not used.
+* For continuous targets, :math:`D_1 - D_k = -n \log(1 - \eta^2)`, :math:`\eta^2` being the
+  share of the variance explained by the groups, and :math:`p = 1`.
+
+The deviance removed grows with :math:`n` when the cost only grows with :math:`\log(n)`: more
+observations allow more modalities, up to ``max_n_mod``. Tschuprow's T, in comparison, charges the
+same price at any sample size. The deviance is additive over groups, so the
+:ref:`interval DP <DPTopK>` is exact. The viability filter applies as for any other metric.
+
+.. code-block:: python
+
+    from AutoCarver import BinaryCarver
+    from AutoCarver.combinations import BicCombinations
+
+    carver = BinaryCarver(features=features, combination_evaluator=BicCombinations())
+
+.. warning::
+
+    With a rare class (fewer than about 200 observations in the train sample), BIC may keep
+    modalities almost empty of it, whose rates do not hold on new data. Prefer the default there.
+
+.. autoclass:: AutoCarver.combinations.BicCombinations
+    :members: save, load
+
+.. autoclass:: AutoCarver.combinations.BicMulticlassCombinations
+    :members: save, load
+
+.. autoclass:: AutoCarver.combinations.BicOrdinalCombinations
+    :members: save, load
+
+.. autoclass:: AutoCarver.combinations.BicContinuousCombinations
     :members: save, load

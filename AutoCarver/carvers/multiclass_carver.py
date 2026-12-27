@@ -43,7 +43,7 @@ class MulticlassCarver(BaseCarver):
     _default_evaluator = TschuprowtMulticlassCombinations
     _evaluator_trait = "is_y_multiclass"
     _target_kind = "multiclass targets"
-    _evaluator_choices = "TschuprowtMulticlassCombinations, CramervMulticlassCombinations"
+    _evaluator_choices = "TschuprowtMulticlassCombinations, CramervMulticlassCombinations, BicMulticlassCombinations"
 
     @extend_docstring(BaseCarver.__init__, exclude=["combination_evaluator"])
     def __init__(
@@ -66,7 +66,8 @@ class MulticlassCarver(BaseCarver):
             Choose from:
             :class:`~AutoCarver.combinations.multiclass.multiclass_combination_evaluators.TschuprowtMulticlassCombinations`
             (default),
-            :class:`~AutoCarver.combinations.multiclass.multiclass_combination_evaluators.CramervMulticlassCombinations`.
+            :class:`~AutoCarver.combinations.multiclass.multiclass_combination_evaluators.CramervMulticlassCombinations`,
+            :class:`~AutoCarver.combinations.multiclass.multiclass_combination_evaluators.BicMulticlassCombinations`.
         """
         combination_evaluator = self._resolve_evaluator(combination_evaluator)
 

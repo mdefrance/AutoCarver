@@ -55,7 +55,7 @@ class OrdinalCarver(BaseCarver):
     _default_evaluator = KendallTauCCombinations
     _evaluator_trait = "is_y_ordinal"
     _target_kind = "ordinal targets"
-    _evaluator_choices = "KendallTauCCombinations, KendallTauBCombinations, SomersDCombinations"
+    _evaluator_choices = "KendallTauCCombinations, KendallTauBCombinations, SomersDCombinations, BicOrdinalCombinations"
 
     @extend_docstring(BaseCarver.__init__, exclude=["combination_evaluator"])
     def __init__(
@@ -77,7 +77,8 @@ class OrdinalCarver(BaseCarver):
             :class:`KendallTauCCombinations`.
 
             Choose from: :class:`KendallTauCCombinations` (default),
-            :class:`KendallTauBCombinations`, :class:`SomersDCombinations`.
+            :class:`KendallTauBCombinations`, :class:`SomersDCombinations`,
+            :class:`BicOrdinalCombinations`.
 
         target_scale : "ridit", "level" or dict, optional
             How the integer encoding of the target levels is read, by default

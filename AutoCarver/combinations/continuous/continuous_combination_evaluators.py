@@ -9,6 +9,7 @@ import pandas as pd
 from scipy.stats import kruskal, rankdata, tiecorrect
 
 from AutoCarver.combinations.continuous.continuous_target_rates import ContinuousTargetRate, TargetMean, TargetMedian
+from AutoCarver.combinations.utils.bic import BicCombinationEvaluator
 from AutoCarver.combinations.utils.combination_evaluator import AggregatedSample, CombinationEvaluator
 from AutoCarver.combinations.utils.combinations import combination_formatter
 from AutoCarver.combinations.utils.dp import (
@@ -434,6 +435,25 @@ class KruskalCombinations(ContinuousCombinationEvaluator):
     """
 
     sort_by = "kruskal"
+
+
+class BicContinuousCombinations(BicCombinationEvaluator, ContinuousCombinationEvaluator):
+    """BIC based combination evaluation toolkit for a continuous target.
+
+    See :ref:`BicCombinations`. Compares means (squared error), when
+    :class:`KruskalCombinations` compares ranks: more sensitive to extreme values.
+    """
+
+    def _cache_modality_stats(self) -> None:
+        xagg = self.samples.train.xagg
+        self._train_modality_stats = {
+            "n_per_mod": np.fromiter((len(v) for v in xagg.values), dtype=float, count=len(xagg.index)),
+            "sum_y_per_mod": _modality_sum_y(xagg),  # type: ignore
+            "mod_to_pos": {label: i for i, label in enumerate(xagg.index)},
+            "n_mod": len(xagg.index),
+        }
+        self._dev_modality_stats = None
+        self._dev_modality_stats_id = None
 
 
 # ---------------------------------------------------------------------------

@@ -1,0 +1,173 @@
+"""BIC-based evaluators, and the NaN fan-out they share with the ordinal/multiclass ones."""
+
+import itertools
+import math
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from AutoCarver import BinaryCarver, ContinuousCarver, MulticlassCarver, OrdinalCarver
+from AutoCarver.combinations import (
+    BicCombinations,
+    BicContinuousCombinations,
+    BicMulticlassCombinations,
+    BicOrdinalCombinations,
+    CombinationEvaluator,
+    KendallTauCCombinations,
+    TschuprowtMulticlassCombinations,
+)
+from AutoCarver.features import Features
+
+CASES = {
+    "binary": (BinaryCarver, BicCombinations),
+    "multiclass": (MulticlassCarver, BicMulticlassCombinations),
+    "ordinal": (OrdinalCarver, BicOrdinalCombinations),
+    "continuous": (ContinuousCarver, BicContinuousCombinations),
+}
+
+
+def _sample(target: str, seed: int, n: int = 1500, nan: bool = False) -> tuple[pd.DataFrame, pd.Series]:
+    rng = np.random.default_rng(seed)
+    x = rng.normal(size=n)
+    signal = np.sin(2 * x) + rng.normal(size=n)
+    levels = np.digitize(signal, [-0.5, 0.7])
+    y = {
+        "binary": (signal > 0.5).astype(int),
+        "multiclass": np.array(["a", "b", "c"])[levels],
+        "ordinal": levels + 1,
+        "continuous": signal + 1000,  # far from 0: sums of squares must not lose precision
+    }[target]
+    if nan:
+        x = np.where(rng.random(n) < 0.1, np.nan, x)
+    return pd.DataFrame({"x": x}), pd.Series(y, name="target")
+
+
+def _fit(target: str, evaluator, *, nan: bool = False, dev: bool = False, min_freq: float = 0.1):
+    X, y = _sample(target, 1, nan=nan)
+    carver = CASES[target][0](Features(numericals=["x"]), min_freq=min_freq, combination_evaluator=evaluator)
+    kwargs = {}
+    if dev:
+        kwargs["X_dev"], kwargs["y_dev"] = _sample(target, 2, n=900, nan=nan)
+    return carver.fit(X.copy(), y, **kwargs), X, y
+
+
+def _bic_gain(y: np.ndarray, groups: np.ndarray, target: str) -> float:
+    """Textbook BIC of one group minus BIC of ``groups``."""
+    n, k = len(y), len(np.unique(groups))
+    if target == "continuous":
+        sse = sum(((y[groups == g] - y[groups == g].mean()) ** 2).sum() for g in np.unique(groups))
+        return n * math.log(((y - y.mean()) ** 2).sum() / sse) - math.log(n) * (k - 1)
+
+    def deviance(values: np.ndarray) -> float:
+        _, counts = np.unique(values, return_counts=True)
+        return -2 * float((counts * np.log(counts / counts.sum())).sum())
+
+    n_classes = len(np.unique(y))
+    fit = sum(deviance(y[groups == g]) for g in np.unique(groups))
+    return deviance(y) - fit - math.log(n) * (k - 1) * (n_classes - 1)
+
+
+def _evaluator_on(target: str, x: np.ndarray, y: np.ndarray):
+    evaluator = CASES[target][1]()
+    if target == "continuous":
+        xagg = pd.Series({m: list(y[x == m]) for m in np.unique(x)})
+    else:
+        xagg = pd.crosstab(x, y)
+    evaluator.samples.set(train=xagg)
+    evaluator.max_n_mod = 4
+    return evaluator
+
+
+@pytest.mark.parametrize("target", CASES)
+def test_top_k_is_every_partition_ranked_by_textbook_bic(target: str) -> None:
+    rng = np.random.default_rng(3)
+    x = rng.integers(0, 7, 400)
+    y = _sample(target, 4, n=400)[1].to_numpy()
+    labels = list(range(7))
+    found = _evaluator_on(target, x, y)._top_k_partitions(labels, top_k=1000)
+
+    expected = {}
+    for k in range(2, 5):
+        for cuts in itertools.combinations(range(1, 7), k - 1):
+            expected[cuts] = _bic_gain(y, np.searchsorted(cuts, x, side="right"), target)
+    assert len(found) == len(expected)
+    for entry in found:
+        cuts = tuple(group[0] for group in entry["combination"][1:])
+        assert entry["bic"] == pytest.approx(expected[cuts], rel=1e-6, abs=1e-6)
+    assert [e["bic"] for e in found] == sorted((e["bic"] for e in found), reverse=True)
+
+
+@pytest.mark.parametrize("target", CASES)
+def test_empty_modality_and_labels_without_missing_values(target: str) -> None:
+    """An empty modality joins a neighbour; labels left out of the search do not weigh in."""
+    rng = np.random.default_rng(3)
+    x = rng.integers(0, 5, 400)
+    y = _sample(target, 4, n=400)[1].to_numpy()
+    searched = x < 4
+    best = _evaluator_on(target, x, y)._top_k_partitions([0, 1, "empty", 2, 3], top_k=50)[0]
+    leaders = {m: i for i, group in enumerate(best["combination"]) for m in group}
+    assert "empty" in leaders and len({leaders[m] for m in range(4)}) == len(best["combination"])
+    groups = np.array([leaders[m] for m in x[searched]])
+    assert best["bic"] == pytest.approx(_bic_gain(y[searched], groups, target), rel=1e-6)
+
+
+@pytest.mark.parametrize("target", CASES)
+@pytest.mark.parametrize("nan", [False, True])
+def test_carver_fit_and_round_trip(target: str, nan: bool, tmp_path) -> None:
+    carver, X, y = _fit(target, CASES[target][1](), nan=nan, dev=True)
+    codes = carver.transform(X)["x"]
+    assert codes.nunique() > 1
+    assert codes.value_counts(normalize=True).min() > 0.05
+
+    history = carver.features[0].history
+    assert "bic" in history.columns
+
+    path = tmp_path / "carver.json"
+    carver.save(path)
+    loaded = CASES[target][0].load(path)
+    assert type(loaded.combination_evaluator) is CASES[target][1]
+    pd.testing.assert_series_equal(loaded.transform(X)["x"], codes)
+
+
+@pytest.mark.parametrize("target", CASES)
+def test_degenerate_samples_have_no_gain(target: str) -> None:
+    y = np.array([1.0, 1.0, 1.0, 1.0]) if target == "continuous" else np.array([0, 1, 0, 1])
+    evaluator = _evaluator_on(target, np.zeros(4, dtype=int), y)
+    assert evaluator._association_measure(evaluator.samples.train)["bic"] is None
+    assert evaluator._top_k_partitions([0], top_k=10) == []
+
+
+@pytest.mark.parametrize(
+    "target, evaluator_cls",
+    [
+        *((target, bic) for target, (_, bic) in CASES.items()),
+        ("multiclass", TschuprowtMulticlassCombinations),
+        ("ordinal", KendallTauCCombinations),
+    ],
+)
+def test_nan_fanout_after_failure_matches_the_full_enumeration(target: str, evaluator_cls, monkeypatch) -> None:
+    """When no non-missing grouping is viable, the fan-out finds what listing every combination finds."""
+    monkeypatch.setattr(CombinationEvaluator, "_search_escalating", lambda self, run_dp: None)
+
+    def enumerate_all(self, best_combination):
+        return CombinationEvaluator._get_best_combination_with_nan(self, best_combination)
+
+    fast, X, _ = _fit(target, evaluator_cls(), nan=True, dev=True, min_freq=0.15)
+    slow_cls = type("Slow", (evaluator_cls,), {"_get_best_combination_with_nan": enumerate_all})
+    slow, _, _ = _fit(target, slow_cls(), nan=True, dev=True, min_freq=0.15)
+    codes = fast.transform(X)["x"]
+    assert codes.nunique() > 1
+    pd.testing.assert_series_equal(codes, slow.transform(X)["x"])
+
+
+@pytest.mark.parametrize(
+    "evaluator_cls, target", [(TschuprowtMulticlassCombinations, "multiclass"), (KendallTauCCombinations, "ordinal")]
+)
+def test_nan_fanout_after_failure_does_not_list_every_combination(evaluator_cls, target: str, monkeypatch) -> None:
+    monkeypatch.setattr(CombinationEvaluator, "_search_escalating", lambda self, run_dp: None)
+    monkeypatch.setattr(
+        "AutoCarver.combinations.utils.combination_evaluator.nan_combinations",
+        lambda *_: pytest.fail("every combination was listed"),
+    )
+    _fit(target, evaluator_cls(), nan=True, min_freq=0.15)

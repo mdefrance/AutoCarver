@@ -7,6 +7,7 @@ import pandas as pd
 from scipy.stats import chi2_contingency
 
 from AutoCarver.combinations.binary.binary_target_rates import BinaryTargetRate, OddsRatio, TargetMean, Woe
+from AutoCarver.combinations.utils.bic import BicCombinationEvaluator
 from AutoCarver.combinations.utils.combination_evaluator import AggregatedSample, CombinationEvaluator
 from AutoCarver.combinations.utils.combinations import combination_formatter
 from AutoCarver.combinations.utils.dp import (
@@ -325,6 +326,17 @@ class CramervCombinations(BinaryCombinationEvaluator):
     """
 
     sort_by = "cramerv"
+
+
+class BicCombinations(BicCombinationEvaluator, BinaryCombinationEvaluator):
+    """BIC based combination evaluation toolkit for a binary target.
+
+    See :ref:`BicCombinations`. Not advised when the rare class has fewer than about
+    200 observations: groups almost empty of it may be kept.
+    """
+
+    def _fit_target_rate(self) -> None:
+        self.target_rate.fit_reference(self.samples.train.raw)  # type: ignore
 
 
 # ---------------------------------------------------------------------------

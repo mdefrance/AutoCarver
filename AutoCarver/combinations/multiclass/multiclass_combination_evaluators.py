@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 
 from AutoCarver.combinations.multiclass.multiclass_target_rates import CAScoreRate, MulticlassTargetRate
+from AutoCarver.combinations.utils.bic import BicCombinationEvaluator
 from AutoCarver.combinations.utils.combination_evaluator import AggregatedSample, CombinationEvaluator
 from AutoCarver.combinations.utils.combinations import combination_formatter, group_crosstab
 from AutoCarver.combinations.utils.dp import (
@@ -100,11 +101,9 @@ class MulticlassCombinationEvaluator(CombinationEvaluator[pd.DataFrame], ABC):
         — every later viability check (train candidate, dev candidate) then
         projects onto that same axis.
 
-        The NaN path (:meth:`_get_best_combination_with_nan`) is **not**
-        overridden, mirroring :class:`OrdinalCombinationEvaluator`: it runs
-        after this method has applied the best non-NaN grouping, so it
-        enumerates over the already-small grouped label set and the
-        inherited enumerate-and-score path is cheap there.
+        The NaN path (:meth:`_get_best_combination_with_nan`) only needs a DP when
+        this search fails: otherwise it enumerates over the already-small grouped
+        label set, where the inherited enumerate-and-score path is cheap.
         """
         feature_labels = self.feature.labels
         if feature_labels is None:
@@ -148,6 +147,20 @@ class MulticlassCombinationEvaluator(CombinationEvaluator[pd.DataFrame], ABC):
         self._apply_best_combination(viable)
         return viable
 
+    def _get_best_combination_with_nan(self, best_combination: dict | None) -> dict | None:
+        """Fans missing values out around the DP's best partitions when the non-NaN search failed."""
+        if best_combination is not None or not (self.dropna and self.feature.has_nan):
+            return super()._get_best_combination_with_nan(best_combination)
+        return self._search_nan_fanout_crosstab(
+            lambda labels, top_k: _top_k_partitions_chi2_dp_multiclass(
+                *dp_inputs_from_xagg(self.samples.train.xagg, labels),  # type: ignore
+                max_n_mod=self.max_n_mod,
+                raw_index=labels,
+                sort_by=self.sort_by,
+                top_k=top_k,
+            )
+        )
+
 
 class TschuprowtMulticlassCombinations(MulticlassCombinationEvaluator):
     """Tschuprow's T based combination evaluation toolkit (multiclass default).
@@ -171,6 +184,16 @@ class CramervMulticlassCombinations(MulticlassCombinationEvaluator):
     """
 
     sort_by = "cramerv"
+
+
+class BicMulticlassCombinations(BicCombinationEvaluator, MulticlassCombinationEvaluator):
+    """BIC based combination evaluation toolkit for a multiclass target.
+
+    See :ref:`BicCombinations`.
+    """
+
+    def _fit_target_rate(self) -> None:
+        self.target_rate.fit_axis(self.samples.train.xagg)  # type: ignore
 
 
 # ---------------------------------------------------------------------------

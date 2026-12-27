@@ -29,7 +29,7 @@ class BinaryCarver(BaseCarver):
     _default_evaluator = TschuprowtCombinations
     _evaluator_trait = "is_y_binary"
     _target_kind = "binary targets"
-    _evaluator_choices = "TschuprowtCombinations, CramervCombinations"
+    _evaluator_choices = "TschuprowtCombinations, CramervCombinations, BicCombinations"
 
     @extend_docstring(BaseCarver.__init__, exclude=["combination_evaluator"])
     def __init__(
@@ -52,6 +52,7 @@ class BinaryCarver(BaseCarver):
             .. tip::
                 * Use :ref:`TschuprowtCombinations` for less, more robust, modalities.
                 * Use :ref:`CramervCombinations` for more, less robust, modalities.
+                * Use :ref:`BicCombinations` to keep as many modalities as the sample size supports.
         """
         combination_evaluator = self._resolve_evaluator(combination_evaluator)
 

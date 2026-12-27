@@ -29,7 +29,7 @@ class ContinuousCarver(BaseCarver):
     _default_evaluator = KruskalCombinations
     _evaluator_trait = "is_y_continuous"
     _target_kind = "continuous targets"
-    _evaluator_choices = "KruskalCombinations"
+    _evaluator_choices = "KruskalCombinations, BicContinuousCombinations"
 
     @extend_docstring(BaseCarver.__init__, exclude=["combination_evaluator"])
     def __init__(
@@ -49,8 +49,8 @@ class ContinuousCarver(BaseCarver):
             :class:`Features` and a continuous target. Defaults to
             :class:`KruskalCombinations`.
 
-            Currently, only :ref:`KruskalCombinations` is implemented for
-            continuous targets.
+            :class:`BicContinuousCombinations` is also available: fewer modalities,
+            see :ref:`BicCombinations`.
         """
         combination_evaluator = self._resolve_evaluator(combination_evaluator)
 

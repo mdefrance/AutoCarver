@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Generic
 from warnings import warn
 
+import numpy as np
 import pandas as pd
 from tqdm import tqdm
 
@@ -19,7 +20,7 @@ from AutoCarver.combinations.utils.combinations import (
     order_apply_combination,
     xagg_apply_combination,
 )
-from AutoCarver.combinations.utils.dp import sort_key
+from AutoCarver.combinations.utils.dp import build_group_assignment, score_nan_variants, sort_key
 from AutoCarver.combinations.utils.significance import signal_p_value
 from AutoCarver.combinations.utils.target_rate import TargetRate, XAgg
 from AutoCarver.combinations.utils.testing import Keys, Messages, is_viable, test_viability
@@ -761,6 +762,56 @@ class CombinationEvaluator(ABC, Generic[XAgg]):
             if not self._escalation_allowed():
                 return None
             top_k *= 4
+
+    def _search_nan_fanout(
+        self, run_dp: Callable[[list, int], list[dict]], scorer: Callable[[dict], dict]
+    ) -> dict | None:
+        """Best viable placement of the missing values around the top-K partitions.
+
+        ``run_dp(labels, top_k)`` returns the scored partitions of the non-missing
+        ``labels``; ``scorer(index_to_groupby)`` scores a variant on all modalities.
+        ``samples.train.xagg`` must hold the missing-value row.
+        """
+        if self.feature.labels is None or self.sort_by is None:
+            raise RuntimeError(f"[{self.__name__}] feature labels or sort_by are not populated")
+        nan_label, sort_by = self.feature.nan, self.sort_by
+        labels = [label for label in self.feature.labels if label != nan_label]
+
+        def run_round(top_k: int) -> tuple[list[dict], int]:
+            base_partitions = run_dp(labels, top_k)
+            scored = score_nan_variants(
+                base_partitions=base_partitions,
+                nan_label=nan_label,
+                raw_labels=labels,
+                max_n_mod=self.max_n_mod,
+                scorer=scorer,
+                sort_by=sort_by,
+            )
+            scored.sort(key=lambda variant: self._rank_key(variant[sort_by]), reverse=True)
+            return scored, len(base_partitions)
+
+        viable = self._search_escalating_nan(run_round)
+        self._rebuild_winner_xagg(viable)
+        self._apply_best_combination(viable)
+        return viable
+
+    def _search_nan_fanout_crosstab(self, run_dp: Callable[[list, int], list[dict]]) -> dict | None:
+        """NaN fan-out of the ordinal/multiclass evaluators once the non-missing search failed.
+
+        The labels are then still the raw modalities: listing all their groupings, as
+        the inherited path does, takes minutes to hours.
+        """
+        self.samples.restore_raw()
+        xagg = self.samples.train.xagg
+        values, position = np.asarray(xagg.values, dtype=float), {label: i for i, label in enumerate(xagg.index)}
+
+        def scorer(index_to_groupby: dict) -> dict:
+            assign, n_groups = build_group_assignment(index_to_groupby, position, len(position))
+            groups = np.zeros((n_groups, values.shape[1]))
+            np.add.at(groups, assign, values)
+            return self._association_measure(pd.DataFrame(groups))
+
+        return self._search_nan_fanout(run_dp, scorer)
 
     def _rebuild_winner_xagg(self, viable: dict | None) -> None:
         """Rebuild the grouped train xagg for the selected winner in place.
