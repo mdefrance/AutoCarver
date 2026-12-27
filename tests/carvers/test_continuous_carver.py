@@ -70,8 +70,13 @@ def test_get_target_values_by_modality_extra_labels():
 
 @fixture(params=[KruskalCombinations])
 def evaluator(request: FixtureRequest) -> CombinationEvaluator:
-    """Evaluator instance fixture, passed as combination_evaluator to the carver."""
-    return request.param()
+    """Evaluator instance fixture, passed as combination_evaluator to the carver.
+
+    The target is not capped: at least one value is capped on each side, half of a 4-row sample.
+    """
+    evaluator = request.param()
+    evaluator._limits = lambda y: (-np.inf, np.inf)
+    return evaluator
 
 
 def test_continuous_carver_initialization():

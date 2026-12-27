@@ -15,8 +15,10 @@ from AutoCarver.combinations import (
     BicOrdinalCombinations,
     CombinationEvaluator,
     KendallTauCCombinations,
+    KruskalCombinations,
     TschuprowtMulticlassCombinations,
 )
+from AutoCarver.combinations.utils.combinations import combination_formatter, consecutive_combinations
 from AutoCarver.features import Features
 
 CASES = {
@@ -151,28 +153,58 @@ def test_one_extreme_target_value_does_not_change_the_groups() -> None:
     pd.testing.assert_series_equal(*codes)
 
 
+@pytest.mark.parametrize("nan", [False, True])
+@pytest.mark.parametrize("evaluator_cls", [BicContinuousCombinations, KruskalCombinations])
+def test_one_extreme_target_value_does_not_drop_the_feature(evaluator_cls, nan: bool) -> None:
+    """Same bins as with the clean target, with a dev sample, missing values included."""
+    X, y = _sample("continuous", 1, nan=nan)
+    dev = dict(zip(("X_dev", "y_dev"), _sample("continuous", 2, n=900, nan=nan), strict=True))
+    codes = []
+    for value in (y.min(), 1e9):
+        y.iloc[int(y.argmin())] = value
+        carver = ContinuousCarver(Features(numericals=["x"]), min_freq=0.1, combination_evaluator=evaluator_cls())
+        codes.append(carver.fit(X.copy(), y, **dev).transform(X)["x"])
+    assert codes[0].nunique() > 2
+    pd.testing.assert_series_equal(*codes)
+
+
+@pytest.mark.parametrize("evaluator_cls", [BicContinuousCombinations, KruskalCombinations])
 @pytest.mark.parametrize("dirty_sample", ["train", "dev", "fold"])
-def test_one_extreme_target_value_does_not_break_the_robustness_checks(dirty_sample: str) -> None:
-    """Target means are compared between samples with the target capped at the limits read on train."""
+def test_one_extreme_target_value_does_not_break_the_robustness_checks(dirty_sample: str, evaluator_cls) -> None:
+    """Target means are compared between samples with the target of each sample capped at its own quantiles."""
     samples = {name: _sample("continuous", seed) for seed, name in enumerate(("train", "dev", "fold"), start=1)}
     codes = []
     for dirty in (False, True):
         if dirty:
             y = samples[dirty_sample][1]
             y.iloc[int(samples[dirty_sample][0]["x"].argmin())] = 1e6 * y.abs().max()
-        evaluator = BicContinuousCombinations()
+        evaluator = evaluator_cls()
         xaggs = [y.groupby(pd.qcut(X["x"], 6, labels=False)).apply(list) for X, y in samples.values()]
         evaluator.samples.set(train=xaggs[0], dev=xaggs[1], folds=xaggs[2:])
         evaluator.min_freq, evaluator.max_n_mod = 0.1, 4
         evaluator._cache_modality_stats()
-        found = evaluator._top_k_partitions(list(range(6)), top_k=1000)
         viable = []
-        for entry in found:
+        for combination in consecutive_combinations(list(range(6)), 4):
+            entry = {"combination": combination, "index_to_groupby": combination_formatter(combination)}
             results = evaluator._test_robustness(evaluator._test_viability_train(entry), entry)
-            viable.append((entry["combination"], results["viable"]))
+            viable.append((combination, results["viable"]))
         codes.append(sorted(viable))
     assert any(ok for _, ok in codes[0])
     assert codes[0] == codes[1]
+
+
+@pytest.mark.parametrize("evaluator_cls", [BicContinuousCombinations, KruskalCombinations])
+def test_a_shifted_dev_target_does_not_drop_the_feature(evaluator_cls) -> None:
+    """Only the order of the target means matters: each sample is capped at its own quantiles."""
+    X, y = _sample("continuous", 1)
+    X_dev, y_dev = _sample("continuous", 2, n=900)
+    codes = []
+    for shift in (0, 1000, -1000):
+        carver = ContinuousCarver(Features(numericals=["x"]), min_freq=0.1, combination_evaluator=evaluator_cls())
+        codes.append(carver.fit(X.copy(), y, X_dev=X_dev.copy(), y_dev=y_dev + shift).transform(X)["x"])
+    assert codes[0].nunique() > 2
+    pd.testing.assert_series_equal(codes[0], codes[1])
+    pd.testing.assert_series_equal(codes[0], codes[2])
 
 
 def test_fitted_statistics_show_the_raw_target_means() -> None:
