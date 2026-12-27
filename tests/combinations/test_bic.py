@@ -53,9 +53,10 @@ def _fit(target: str, evaluator, *, nan: bool = False, dev: bool = False, min_fr
 
 
 def _bic_gain(y: np.ndarray, groups: np.ndarray, target: str) -> float:
-    """Textbook BIC of one group minus BIC of ``groups``."""
+    """Textbook BIC of one group minus BIC of ``groups`` (continuous target capped at its 1% and 99% quantiles)."""
     n, k = len(y), len(np.unique(groups))
     if target == "continuous":
+        y = np.clip(y, np.quantile(y, 0.01, method="higher"), np.quantile(y, 0.99, method="lower"))
         sse = sum(((y[groups == g] - y[groups == g].mean()) ** 2).sum() for g in np.unique(groups))
         return n * math.log(((y - y.mean()) ** 2).sum() / sse) - math.log(n) * (k - 1)
 
@@ -136,6 +137,59 @@ def test_degenerate_samples_have_no_gain(target: str) -> None:
     evaluator = _evaluator_on(target, np.zeros(4, dtype=int), y)
     assert evaluator._association_measure(evaluator.samples.train)["bic"] is None
     assert evaluator._top_k_partitions([0], top_k=10) == []
+
+
+def test_one_extreme_target_value_does_not_change_the_groups() -> None:
+    X, y = _sample("continuous", 1)
+    dirty = y.copy()
+    dirty.iloc[0] *= 1000
+    codes = []
+    for target in (y, dirty):
+        carver = ContinuousCarver(Features(numericals=["x"]), min_freq=0.1).fit(X.copy(), target)
+        codes.append(carver.transform(X)["x"])
+    assert codes[0].nunique() > 2
+    pd.testing.assert_series_equal(*codes)
+
+
+@pytest.mark.parametrize("dirty_sample", ["train", "dev", "fold"])
+def test_one_extreme_target_value_does_not_break_the_robustness_checks(dirty_sample: str) -> None:
+    """Target means are compared between samples with the target capped at the limits read on train."""
+    samples = {name: _sample("continuous", seed) for seed, name in enumerate(("train", "dev", "fold"), start=1)}
+    codes = []
+    for dirty in (False, True):
+        if dirty:
+            y = samples[dirty_sample][1]
+            y.iloc[int(samples[dirty_sample][0]["x"].argmin())] = 1e6 * y.abs().max()
+        evaluator = BicContinuousCombinations()
+        xaggs = [y.groupby(pd.qcut(X["x"], 6, labels=False)).apply(list) for X, y in samples.values()]
+        evaluator.samples.set(train=xaggs[0], dev=xaggs[1], folds=xaggs[2:])
+        evaluator.min_freq, evaluator.max_n_mod = 0.1, 4
+        evaluator._cache_modality_stats()
+        found = evaluator._top_k_partitions(list(range(6)), top_k=1000)
+        viable = []
+        for entry in found:
+            results = evaluator._test_robustness(evaluator._test_viability_train(entry), entry)
+            viable.append((entry["combination"], results["viable"]))
+        codes.append(sorted(viable))
+    assert any(ok for _, ok in codes[0])
+    assert codes[0] == codes[1]
+
+
+def test_fitted_statistics_show_the_raw_target_means() -> None:
+    X, y = _sample("continuous", 1)
+    y.iloc[0] *= 1000
+    carver = ContinuousCarver(Features(numericals=["x"]), min_freq=0.1).fit(X.copy(), y)
+    means = y.groupby(carver.transform(X)["x"]).mean()
+    np.testing.assert_allclose(carver.features[0].statistics["target_mean"].to_numpy(float), means, rtol=1e-6)
+
+
+def test_target_almost_always_equal_to_one_value_is_not_erased() -> None:
+    """Under 1% of non-zero amounts, both quantiles are 0: nothing is capped."""
+    x, y = np.repeat([0, 1], 1000), np.zeros(2000)
+    y[1000:1012] = 50.0
+    evaluator = _evaluator_on("continuous", x, y)
+    plain = 2000 * math.log(((y - y.mean()) ** 2).sum() / ((y[1000:] - y[1000:].mean()) ** 2).sum())
+    assert evaluator._association_measure(evaluator.samples.train)["bic"] == pytest.approx(plain - math.log(2000))
 
 
 @pytest.mark.parametrize(

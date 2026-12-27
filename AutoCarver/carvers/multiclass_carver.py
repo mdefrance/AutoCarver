@@ -8,7 +8,7 @@ import pandas as pd
 
 from AutoCarver.carvers.binary_carver import get_crosstab
 from AutoCarver.carvers.utils.base_carver import BaseCarver, Samples, parallel_aggregate, validate_multiclass_target
-from AutoCarver.combinations import CombinationEvaluator, TschuprowtMulticlassCombinations
+from AutoCarver.combinations import BicMulticlassCombinations, CombinationEvaluator
 from AutoCarver.combinations.multiclass.multiclass_target_rates import MulticlassTargetRate
 from AutoCarver.discretizers.utils.base_discretizer import ProcessingConfig
 from AutoCarver.features import BaseFeature, Features
@@ -26,9 +26,9 @@ class MulticlassCarver(BaseCarver):
     target-levels`` crosstab): the K target classes are unordered here, so
     qualitative modalities are ordered by their correspondence-analysis
     first-axis score (see :mod:`AutoCarver.stats.correspondence_analysis`)
-    instead of a numeric target-rate mean, and the association measure is a
-    chi²-family statistic (Tschuprow's T or Cramér's V) generalised to a
-    ``(B, K)`` table instead of Kendall's tau-c.
+    instead of a numeric target-rate mean. The association measure is
+    :ref:`BIC <BicCombinations>` by default; chi²-family statistics (Tschuprow's T
+    or Cramér's V) generalised to a ``(B, K)`` table are also available.
 
     A feature is carved **once**: unlike
     :class:`~AutoCarver.carvers.one_vs_rest_carver.OneVsRestCarver` (which
@@ -40,10 +40,10 @@ class MulticlassCarver(BaseCarver):
 
     __name__ = "MulticlassCarver"
     is_y_multiclass = True
-    _default_evaluator = TschuprowtMulticlassCombinations
+    _default_evaluator = BicMulticlassCombinations
     _evaluator_trait = "is_y_multiclass"
     _target_kind = "multiclass targets"
-    _evaluator_choices = "TschuprowtMulticlassCombinations, CramervMulticlassCombinations, BicMulticlassCombinations"
+    _evaluator_choices = "BicMulticlassCombinations, TschuprowtMulticlassCombinations, CramervMulticlassCombinations"
 
     @extend_docstring(BaseCarver.__init__, exclude=["combination_evaluator"])
     def __init__(
@@ -61,13 +61,13 @@ class MulticlassCarver(BaseCarver):
         combination_evaluator : CombinationEvaluator, optional
             Pre-built evaluator instance measuring association between
             :class:`Features` and a multiclass target. Defaults to
-            :class:`~AutoCarver.combinations.multiclass.multiclass_combination_evaluators.TschuprowtMulticlassCombinations`.
+            :class:`~AutoCarver.combinations.multiclass.multiclass_combination_evaluators.BicMulticlassCombinations`.
 
             Choose from:
-            :class:`~AutoCarver.combinations.multiclass.multiclass_combination_evaluators.TschuprowtMulticlassCombinations`
+            :class:`~AutoCarver.combinations.multiclass.multiclass_combination_evaluators.BicMulticlassCombinations`
             (default),
-            :class:`~AutoCarver.combinations.multiclass.multiclass_combination_evaluators.CramervMulticlassCombinations`,
-            :class:`~AutoCarver.combinations.multiclass.multiclass_combination_evaluators.BicMulticlassCombinations`.
+            :class:`~AutoCarver.combinations.multiclass.multiclass_combination_evaluators.TschuprowtMulticlassCombinations`,
+            :class:`~AutoCarver.combinations.multiclass.multiclass_combination_evaluators.CramervMulticlassCombinations`.
         """
         combination_evaluator = self._resolve_evaluator(combination_evaluator)
 

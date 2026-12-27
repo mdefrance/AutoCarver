@@ -123,7 +123,7 @@ def _carve(carver_cls, **kwargs) -> float:
 
 def test_ordinal_carver_keeps_the_inverse_signal() -> None:
     """End to end: OrdinalCarver must not lose to a carver that ignores the ordering."""
-    ordinal = _carve(OrdinalCarver, target_scale="level")
+    ordinal = _carve(OrdinalCarver, combination_evaluator=KendallTauCCombinations(), target_scale="level")
     multiclass = _carve(MulticlassCarver)
 
     # the ordinal carver optimises tau-c directly; it must at least match the carver

@@ -30,6 +30,13 @@ class BicCombinationEvaluator(CombinationEvaluator, ABC):
     def _cache_modality_stats(self) -> None:
         """Refreshes the per-modality statistics used by faster viability tests."""
 
+    def _bounded(
+        self, xagg: AggregatedSample | pd.Series | pd.DataFrame, labels: list
+    ) -> AggregatedSample | pd.Series | pd.DataFrame:
+        """Limits the weight of extreme target values before scoring (continuous targets only)."""
+        _ = labels
+        return xagg
+
     def _modality_table(self, xagg: AggregatedSample | pd.Series | pd.DataFrame, labels: list) -> np.ndarray:
         """Target counts per modality, or ``(n, sum of y - mean(y))`` for a continuous target.
 
@@ -87,13 +94,14 @@ class BicCombinationEvaluator(CombinationEvaluator, ABC):
         """Computes the BIC gained by the groups of ``xagg`` (``n_obs`` and ``tol`` are unused)."""
         _, _ = n_obs, tol
         labels = list(xagg.index)
+        xagg = self._bounded(xagg, labels)
         table = self._modality_table(xagg, labels)
         fit = sum(self._group_fit(group) for group in table)
         return {"bic": self._gain(fit, len(table), table.sum(axis=0), self._total_deviation(xagg, labels))}
 
     def _top_k_partitions(self, labels: list, top_k: int) -> list[dict]:
         """Top-K consecutive partitions of ``labels`` ranked by BIC gain."""
-        xagg = self.samples.train.xagg
+        xagg = self._bounded(self.samples.train.xagg, labels)
         table = self._modality_table(xagg, labels)
         # empty modalities never form their own group: they are folded into a neighbour
         keep = np.flatnonzero((table[:, 0] if self.is_y_continuous else table.sum(axis=1)) > 0)
@@ -153,8 +161,8 @@ class BicCombinationEvaluator(CombinationEvaluator, ABC):
             self.samples.restore_raw()
         self._cache_modality_stats()
 
-        xagg = self.samples.train.xagg
-        modalities = list(xagg.index)
+        modalities = list(self.samples.train.xagg.index)
+        xagg = self._bounded(self.samples.train.xagg, modalities)
         table, deviation = self._modality_table(xagg, modalities), self._total_deviation(xagg, modalities)
         total, position = table.sum(axis=0), {label: i for i, label in enumerate(modalities)}
 

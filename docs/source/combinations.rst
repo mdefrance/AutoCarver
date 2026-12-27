@@ -8,17 +8,18 @@ Combinations
 from all possible combinations with up to :attr:`max_n_mod` modalities.
 
 A pre-built :class:`CombinationEvaluator` instance can be passed to any carver via the
-``combination_evaluator`` keyword. Each subclass defaults to a task-appropriate metric:
-:class:`TschuprowtCombinations` for :class:`BinaryCarver` / :class:`OneVsRestCarver`,
-:class:`TschuprowtMulticlassCombinations` for the joint :class:`MulticlassCarver`,
-:class:`KruskalCombinations` for :class:`ContinuousCarver`, and
-:class:`KendallTauCCombinations` for :class:`OrdinalCarver`.
+``combination_evaluator`` keyword. Every carver defaults to :ref:`BIC <BicCombinations>`:
+:class:`BicCombinations` for :class:`BinaryCarver` / :class:`OneVsRestCarver`,
+:class:`BicMulticlassCombinations` for the joint :class:`MulticlassCarver`,
+:class:`BicContinuousCombinations` for :class:`ContinuousCarver`, and
+:class:`BicOrdinalCombinations` for :class:`OrdinalCarver`. For a binary target whose rarest
+class has fewer than 300 train observations, :class:`TschuprowtCombinations` is used instead.
 
 The animation below starts from the six ordered bins a
 :class:`QuantitativeDiscretizer` produces (its final state — see
 :ref:`QuantitativeDiscretizer`) and shows the core step: every consecutive
 grouping into ``max_n_mod`` groups is scored by its association with the binary
-target (Tschuprow's T) and the table fills best-first in growing ``top_k``
+target (here, Tschuprow's T) and the table fills best-first in growing ``top_k``
 batches (the :ref:`progressive top-K DP <DPTopK>` search). The highest-scoring
 grouping that passes the :ref:`viability filter <Viability>` is kept
 (gold row). Adjacent bins sharing a colour in a row are merged into one group.
@@ -698,8 +699,8 @@ Cramér's V Multiclass Combinations
 
 .. _TschuprowtMulticlassCombinations:
 
-Tschuprow's T Multiclass Combinations (default)
-"""""""""""""""""""""""""""""""""""""""""""""""
+Tschuprow's T Multiclass Combinations
+"""""""""""""""""""""""""""""""""""""
 
 .. autoclass:: AutoCarver.combinations.TschuprowtMulticlassCombinations
     :members: save, load
@@ -761,7 +762,7 @@ For an **ordinal** target (integer-encoded ordered levels), a combination is
 scored by a **rank-association** statistic on the ordered contingency table
 :math:`(r \times c)` — :math:`r` feature groups (rows, target-rate order) ×
 :math:`c` ordinal target levels (cols, ascending). The three available
-statistics — :ref:`tau_c` (default), :ref:`tau_b` and :ref:`somersd` — are all
+statistics — :ref:`tau_c`, :ref:`tau_b` and :ref:`somersd` — are all
 built from the same concordant/discordant pair counts and are defined in
 :ref:`stats_rank_association`.
 
@@ -832,10 +833,10 @@ See :ref:`somersd` for more details on the metric.
 
 .. _BicCombinations:
 
-BIC (all tasks)
----------------
+BIC (all tasks, default)
+------------------------
 
-Every carver also accepts a BIC-based evaluator, which ranks a grouping by what it
+Every carver uses a BIC-based evaluator by default, which ranks a grouping by what it
 gains over not using the feature at all:
 
 .. math::
@@ -847,7 +848,10 @@ gains over not using the feature at all:
   log-likelihood) of the class frequencies of each group, and :math:`p` the number of classes
   minus one. The order of ordinal levels is not used.
 * For continuous targets, :math:`D_1 - D_k = -n \log(1 - \eta^2)`, :math:`\eta^2` being the
-  share of the variance explained by the groups, and :math:`p = 1`.
+  share of the variance explained by the groups, and :math:`p = 1`. The target is capped at its
+  1% and 99% train quantiles (unless both are equal), so that a few extreme values do not
+  decide the groups. The viability tests on target means use the same limits on train, dev and
+  folds; the target means shown to the user use the raw values.
 
 The deviance removed grows with :math:`n` when the cost only grows with :math:`\log(n)`: more
 observations allow more modalities, up to ``max_n_mod``. Tschuprow's T, in comparison, charges the
@@ -857,14 +861,20 @@ same price at any sample size. The deviance is additive over groups, so the
 .. code-block:: python
 
     from AutoCarver import BinaryCarver
-    from AutoCarver.combinations import BicCombinations
+    from AutoCarver.combinations import BicCombinations, TschuprowtCombinations
 
+    # BIC, or Tschuprow's T under 300 train observations of the rarest class
+    carver = BinaryCarver(features=features)
+
+    # always the metric you pass
+    carver = BinaryCarver(features=features, combination_evaluator=TschuprowtCombinations())
     carver = BinaryCarver(features=features, combination_evaluator=BicCombinations())
 
 .. warning::
 
-    With a rare class (fewer than about 200 observations in the train sample), BIC may keep
-    modalities almost empty of it, whose rates do not hold on new data. Prefer the default there.
+    With a rare class, BIC may keep modalities almost empty of it, whose rates do not hold on new
+    data. This is why the default changes under 300 observations. The number of observations
+    matters here, not their share of the sample.
 
 .. autoclass:: AutoCarver.combinations.BicCombinations
     :members: save, load

@@ -101,12 +101,13 @@ class OneVsRestCarver(BinaryCarver):
             # Each child rebuilds its own evaluator from the same class + max_n_mod, so
             # runtime state stays isolated per class fit.
             # fresh evaluator instance per class fit so runtime state (samples,
-            # _feature) doesn't leak across iterations.
+            # _feature) doesn't leak across iterations. The default is left to the child,
+            # which picks it from the number of observations of its own class.
             binary_carver = BinaryCarver(
                 features=class_features,
                 min_freq=self.min_freq,
                 max_n_mod=self.max_n_mod,
-                combination_evaluator=type(self.combination_evaluator)(),
+                combination_evaluator=None if self._uses_default_evaluator else type(self.combination_evaluator)(),
                 config={**self.config, "copy": True},
             )
 

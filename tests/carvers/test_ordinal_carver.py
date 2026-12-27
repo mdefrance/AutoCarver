@@ -5,6 +5,7 @@ from pytest import mark, raises
 from AutoCarver import OrdinalCarver
 from AutoCarver.carvers.utils.base_carver import Sample, Samples
 from AutoCarver.combinations import (
+    BicOrdinalCombinations,
     KendallTauBCombinations,
     KendallTauCCombinations,
     KruskalCombinations,
@@ -19,14 +20,14 @@ ORDINAL_EVALUATORS = [KendallTauCCombinations, KendallTauBCombinations, SomersDC
 
 
 def test_ordinal_carver_initialization():
-    """Default evaluator is KendallTauCCombinations; non-ordinal evaluators are rejected."""
+    """Default evaluator is BicOrdinalCombinations; non-ordinal evaluators are rejected."""
     features = Features(
         categoricals=["feature1"],
         ordinals={"feature2": ["low", "medium", "high"]},
         numericals=["feature3"],
     )
     carver = OrdinalCarver(min_freq=0.1, max_n_mod=5, features=features)
-    assert isinstance(carver.combination_evaluator, KendallTauCCombinations)
+    assert isinstance(carver.combination_evaluator, BicOrdinalCombinations)
     assert carver.is_y_ordinal is True
     assert carver.max_n_mod == 5
 
@@ -272,8 +273,8 @@ def test_ordinal_carver_level_scale_differs_across_encodings():
 
 
 def test_ordinal_carver_level_scale_pins_previous_default():
-    """Count regression: target_scale="level" is byte-identical to the previous
-    release's default carving (content pinned from the pre-ridit code)."""
+    """Count regression: tau-c with target_scale="level" is byte-identical to the
+    pre-ridit default carving (content pinned from that code)."""
     rng = np.random.default_rng(42)
     n = 3000
     base = rng.integers(0, 6, size=n)
@@ -289,7 +290,13 @@ def test_ordinal_carver_level_scale_pins_previous_default():
     X = pd.DataFrame({"q": [str(b) for b in base]})
 
     features = Features(ordinals={"q": ["0", "1", "2", "3", "4", "5"]})
-    carver = OrdinalCarver(min_freq=0.03, max_n_mod=6, features=features, target_scale="level")
+    carver = OrdinalCarver(
+        min_freq=0.03,
+        max_n_mod=6,
+        features=features,
+        combination_evaluator=KendallTauCCombinations(),
+        target_scale="level",
+    )
     carver.fit(X, y)
 
     # pinned from the previous default (TargetMeanLevel) on this exact scenario
@@ -323,7 +330,7 @@ def test_ordinal_carver_custom_level_rate_drives_presort():
     kept, and the pre-sort follows it (no ridit/level mismatch): the carving equals
     target_scale="level"'s."""
     explicit_content = _fit_encoded(10, combination_evaluator=KendallTauCCombinations(target_rate=TargetMeanLevel()))
-    assert explicit_content == _fit_encoded(10, target_scale="level")
+    assert explicit_content == _fit_encoded(10, combination_evaluator=KendallTauCCombinations(), target_scale="level")
 
 
 @mark.parametrize("evaluator", ORDINAL_EVALUATORS)

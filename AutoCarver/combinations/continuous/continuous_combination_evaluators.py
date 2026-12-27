@@ -41,6 +41,8 @@ class ContinuousCombinationEvaluator(CombinationEvaluator[pd.Series], ABC):
     _train_modality_stats: dict[str, Any] | None = None
     _dev_modality_stats: dict[str, Any] | None = None
     _dev_modality_stats_id: int | None = None
+    # bounds applied to the target before comparing target means between samples
+    _target_limits: tuple[float, float] = (-np.inf, np.inf)
 
     def _init_target_rate(self, target_rate: TargetRate[pd.Series] | None) -> ContinuousTargetRate:
         """Initializes target rate."""
@@ -160,7 +162,7 @@ class ContinuousCombinationEvaluator(CombinationEvaluator[pd.Series], ABC):
             pos = mod_to_pos.get(mod)
             if pos is None:
                 continue  # dev has a modality train doesn't — skip
-            arr = np.asarray(vals, dtype=float)
+            arr = np.asarray(vals, dtype=float).clip(*self._target_limits)
             n[pos] = arr.size
             sum_y[pos] = float(arr.sum())
 
@@ -441,14 +443,42 @@ class BicContinuousCombinations(BicCombinationEvaluator, ContinuousCombinationEv
     """BIC based combination evaluation toolkit for a continuous target.
 
     See :ref:`BicCombinations`. Compares means (squared error), when
-    :class:`KruskalCombinations` compares ranks: more sensitive to extreme values.
+    :class:`KruskalCombinations` compares ranks. So that a few extreme values do not
+    decide the groups, the target is capped at its 1% and 99% train quantiles, for the
+    ranking and for the viability tests on target means (train, dev and folds). The
+    target means shown to the user use the raw values. Viability tests with
+    :class:`TargetMedian` use the raw values as well: extreme values do not move a median.
     """
+
+    _capped_share = 0.01
+
+    def _bounded(self, xagg: AggregatedSample | pd.Series | pd.DataFrame, labels: list) -> pd.Series:
+        """Caps the target at its 1% and 99% quantiles over ``labels``."""
+        wanted = set(labels)
+        values = {
+            label: np.asarray(v, dtype=float)
+            for label, v in zip(xagg.index, xagg.values, strict=True)
+            if label in wanted and isinstance(v, list)
+        }
+        limits = self._limits(np.concatenate([*values.values(), np.zeros(0)]))
+        return pd.Series({label: v.clip(*limits).tolist() for label, v in values.items()}, dtype=object)
+
+    def _limits(self, y: np.ndarray) -> tuple[float, float]:
+        """1% and 99% quantiles of ``y``, or no limits when they are equal."""
+        if y.size:
+            low = np.quantile(y, self._capped_share, method="higher")
+            high = np.quantile(y, 1 - self._capped_share, method="lower")
+            if low < high:  # otherwise nearly constant target: capping would erase its only signal
+                return float(low), float(high)
+        return -np.inf, np.inf
 
     def _cache_modality_stats(self) -> None:
         xagg = self.samples.train.xagg
+        values = [np.asarray(v, dtype=float) for v in xagg.values]
+        self._target_limits = self._limits(np.concatenate(values))
         self._train_modality_stats = {
-            "n_per_mod": np.fromiter((len(v) for v in xagg.values), dtype=float, count=len(xagg.index)),
-            "sum_y_per_mod": _modality_sum_y(xagg),  # type: ignore
+            "n_per_mod": np.array([v.size for v in values], dtype=float),
+            "sum_y_per_mod": np.array([v.clip(*self._target_limits).sum() for v in values]),
             "mod_to_pos": {label: i for i, label in enumerate(xagg.index)},
             "n_mod": len(xagg.index),
         }

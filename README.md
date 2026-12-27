@@ -26,7 +26,7 @@
 
 **AutoCarver** turns raw numeric, categorical, and ordinal columns into supervised, drift-robust, human-readable bins in a few lines of code. Stop losing model performance to suboptimal manual binning — and stop discovering overfit bins in production monitoring.
 
-- **Searched, not eyeballed** — a dynamic-programming search ranks the candidate groupings by Tschuprow's T (default) or Cramér's V, bias-corrected so that extra buckets and small samples don't score by chance alone.
+- **Searched, not eyeballed** — a dynamic-programming search ranks the candidate groupings by BIC (default), Tschuprow's T or Cramér's V, so that extra buckets and small samples don't score by chance alone.
 - **Robust by construction** — every candidate grouping is vetoed unless it holds on a held-out dev set (and optional CV folds), at `fit` time rather than in monitoring.
 - **Define → carve → model** — declare your `Features`, `fit` a carver, `transform`: the whole feature set is carved in one supervised pass, not one notebook per feature. One carver per target type — `BinaryCarver`, `MulticlassCarver`, `OrdinalCarver`, `ContinuousCarver` (regression) — all with the identical API.
 - **AI-assisted** — a local MCP server lets your LLM assistant qualify and carve columns through tool calls, fully on your machine.
@@ -161,7 +161,7 @@ For multiclass classification use `MulticlassCarver` (one binning per feature, a
 
 Two questions worth answering before your next model review: can you defend every bin boundary of your current model to a stakeholder — and can you show each one holds on data it has never seen? AutoCarver makes both a one-liner:
 
-- **The best grouping, not the first acceptable one** — candidate groupings are ranked by Tschuprow's T (default) or Cramér's V, and the highest-ranked one that holds on the dev set is kept, so you don't stop at the first grouping that looks fine.
+- **The best grouping, not the first acceptable one** — candidate groupings are ranked by BIC (default), Tschuprow's T or Cramér's V, and the highest-ranked one that holds on the dev set is kept, so you don't stop at the first grouping that looks fine.
 - **Stop silent overfitting before production** — bins that only exist in your training sample degrade quietly under drift. Every candidate combination is validated on a dev set (and optional CV folds): any whose target rates flip or whose buckets fall below `min_freq` is rejected at fit time, not discovered in monitoring.
 - **First-class ordinal features** — `OrdinalDiscretizer` enforces your declared modality order, so under-represented levels are merged with their nearest neighbour instead of being collapsed by frequency.
 - **You are the final auditor** — `carver.features.summary` and `carver.features.history` expose the bin definitions, per-bin target rate / frequency, and the full carving trace; disagree with a boundary and you can override it, and `transform` applies your fix like any carved bin:
@@ -181,7 +181,7 @@ Two questions worth answering before your next model review: can you defend ever
     </picture>
 </p>
 
-*Adult census `age`, one `BinaryCarver.fit` call with Cramér's V (`CramervCombinations()`): 72 raw ages collapse to 5 buckets, checked on a dev sample. The share of incomes above 50K rises from 3% (27 or younger) to 37% (37–61), then falls to 22% (62 and over). The default Tschuprow's T keeps 2 buckets here.*
+*Adult census `age`, one `BinaryCarver.fit` call with Cramér's V (`CramervCombinations()`): 72 raw ages collapse to 5 buckets, checked on a dev sample. The share of incomes above 50K rises from 3% (27 or younger) to 37% (37–61), then falls to 22% (62 and over). Tschuprow's T keeps 2 buckets here.*
 
 
 ## How does it compare?
