@@ -102,6 +102,55 @@ def test_top_k_is_every_partition_ranked_by_textbook_bic(target: str) -> None:
 
 
 @pytest.mark.parametrize("target", CASES)
+def test_missing_values_are_tried_everywhere(target: str) -> None:
+    """Every partition, with missing values in each group or alone, ranked by textbook BIC."""
+    rng = np.random.default_rng(3)
+    x = rng.integers(0, 7, 400)  # 6 is the missing value
+    y = _sample(target, 4, n=400)[1].to_numpy()
+    found = _evaluator_on(target, x, y)._top_k_partitions(list(range(6)), top_k=1000, nan=6)
+
+    expected = {}
+    for k in range(1, 5):
+        for cuts in itertools.combinations(range(1, 6), k - 1):
+            groups = np.searchsorted(cuts, x, side="right")
+            for nan_group in range(k + 1):  # k: alone
+                n_groups = max(k, nan_group + 1)
+                if 2 <= n_groups <= 4:
+                    expected[cuts, nan_group] = _bic_gain(y, np.where(x == 6, nan_group, groups), target)
+    assert len(found) == len(expected)
+    for entry in found:
+        combination = entry["combination"]
+        nan_group = next(i for i, group in enumerate(combination) if 6 in group)
+        cuts = tuple(group[0] for group in combination[1:] if group != [6])
+        assert entry["bic"] == pytest.approx(expected[cuts, nan_group], rel=1e-6, abs=1e-6)
+    assert [e["bic"] for e in found] == sorted((e["bic"] for e in found), reverse=True)
+
+
+@pytest.mark.parametrize("nan", [False, True])
+@pytest.mark.parametrize("escalate", [False, True])
+def test_allowing_more_modalities_never_gives_a_worse_grouping(nan: bool, escalate: bool, monkeypatch) -> None:
+    """The best partitions of each size are kept, so the ones found with a lower ``max_n_mod`` still are."""
+    monkeypatch.setattr(BicCombinations, "dp_top_k_initial", 4)
+    for seed in range(1, 6):
+        X, y = _sample("binary", seed, nan=nan)
+        X_dev, y_dev = _sample("binary", seed + 100, n=500, nan=nan)
+        gains = []
+        for max_n_mod in range(3, 7):
+            features = Features(numericals=["x"])
+            carver = BinaryCarver(
+                features,
+                min_freq=0.15,
+                max_n_mod=max_n_mod,
+                combination_evaluator=BicCombinations(),
+                config={"dp_escalate": escalate},
+            )
+            carver.fit(X.copy(), y, X_dev=X_dev.copy(), y_dev=y_dev)
+            history = carver.features[0].history if len(carver.features) else None
+            gains.append(-math.inf if history is None else history.loc[history["viable"] == True, "bic"].iloc[-1])  # noqa: E712
+        assert gains == sorted(gains), seed
+
+
+@pytest.mark.parametrize("target", CASES)
 def test_empty_modality_and_labels_without_missing_values(target: str) -> None:
     """An empty modality joins a neighbour; labels left out of the search do not weigh in."""
     rng = np.random.default_rng(3)

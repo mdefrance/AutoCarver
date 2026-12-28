@@ -295,6 +295,10 @@ rebuilt it from raw after the non-NaN DP. Variants are walked sorted desc,
 dedup'd by partition key across progressive iterations so combinations carried
 over from a smaller ``top_k`` are not re-tested.
 
+The :ref:`BIC evaluators <BicCombinations>` do not need this fan-out: their DP places the
+missing values itself, so the placements tried are not limited to the best partitions of the
+other modalities.
+
 
 What does **not** change
 ^^^^^^^^^^^^^^^^^^^^^^^^
@@ -857,7 +861,10 @@ gains over not using the feature at all:
 The deviance removed grows with :math:`n` when the cost only grows with :math:`\log(n)`: more
 observations allow more modalities, up to ``max_n_mod``. Tschuprow's T, in comparison, charges the
 same price at any sample size. The deviance is additive over groups, so the
-:ref:`interval DP <DPTopK>` is exact. The viability filter applies as for any other metric.
+:ref:`interval DP <DPTopK>` is exact, missing values included. The viability filter applies as for
+any other metric. The top-K partitions are kept for each number of modalities, not overall: with a
+large ``max_n_mod``, the best overall are nearly all large ones, which the viability tests often
+reject.
 
 .. code-block:: python
 

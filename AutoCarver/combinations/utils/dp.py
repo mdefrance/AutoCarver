@@ -118,6 +118,50 @@ def top_k_partitions(
     return out
 
 
+def top_k_partitions_with_nan(
+    *,
+    n_mod: int,
+    max_n_mod: int,
+    seg_cost: Callable[[int, int], float],
+    nan_seg_cost: Callable[[int, int], float],
+    nan_cost: float,
+    top_k: int,
+) -> list[tuple[int, float, tuple[int, ...], int]]:
+    """Top-``top_k`` partitions of each size, missing values being in one of the groups or alone.
+
+    ``nan_seg_cost(i, j)`` is the cost of the segment ``[i, j)`` with missing values in it and
+    ``nan_cost`` the one of missing values alone. Returns ``(k, total_cost, splits, nan_group)``,
+    best first for each ``k`` in 2..``max_n_mod``. ``k`` counts the group of missing values when
+    they are alone, in which case ``nan_group`` is ``k - 1``, one past the groups of ``splits``.
+    """
+    # best partitions of [0, j) into g groups, before and after missing values are placed
+    free: list[list] = [[] for _ in range(n_mod + 1)]
+    placed: list[list] = [[] for _ in range(n_mod + 1)]
+    for j in range(1, n_mod + 1):
+        free[j] = [(seg_cost(0, j), (0, j), None)]
+        placed[j] = [(nan_seg_cost(0, j), (0, j), 0)]
+
+    out: list[tuple[int, float, tuple[int, ...], int]] = []
+    for g in range(2, min(max_n_mod, n_mod + 1) + 1):
+        found = [(cost + nan_cost, splits, g - 1) for cost, splits, _ in free[n_mod]]
+        next_free: list[list] = [[] for _ in range(n_mod + 1)]
+        next_placed: list[list] = [[] for _ in range(n_mod + 1)]
+        for j in range(g, n_mod + 1):
+            without, within = [], []
+            for i in range(g - 1, j):
+                cost, cost_with_nan = seg_cost(i, j), nan_seg_cost(i, j)
+                without += [(c + cost, splits + (j,), None) for c, splits, _ in free[i]]
+                within += [(c + cost_with_nan, splits + (j,), g - 1) for c, splits, _ in free[i]]
+                within += [(c + cost, splits + (j,), nan_group) for c, splits, nan_group in placed[i]]
+            next_free[j] = sorted(without, key=lambda x: x[0], reverse=True)[:top_k]
+            next_placed[j] = sorted(within, key=lambda x: x[0], reverse=True)[:top_k]
+        free, placed = next_free, next_placed
+        found += placed[n_mod]
+        found.sort(key=lambda x: x[0], reverse=True)
+        out += [(g, cost, splits, nan_group) for cost, splits, nan_group in found[:top_k]]
+    return out
+
+
 def compact_empty_modalities(M: np.ndarray, n_per_mod: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Drops all-zero rows of ``M`` before running an interval DP.
 
