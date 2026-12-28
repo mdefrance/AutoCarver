@@ -144,7 +144,7 @@ class ContinuousCombinationEvaluator(CombinationEvaluator[pd.Series], ABC):
 
     def _cache_modality_stats(self) -> None:
         """Per-modality ``(n, sum_y)`` of the train sample for the viability fast path, the
-        target being capped.
+        target being capped. The limits are kept to cap dev and folds the same way.
         """
         xagg = self.samples.train.xagg
         limits = self._limits(np.concatenate([np.asarray(v, dtype=float) for v in xagg.values]))
@@ -153,6 +153,7 @@ class ContinuousCombinationEvaluator(CombinationEvaluator[pd.Series], ABC):
             "sum_y_per_mod": _modality_sum_y(xagg, limits),  # type: ignore
             "mod_to_pos": {label: i for i, label in enumerate(xagg.index)},
             "n_mod": len(xagg.index),
+            "limits": limits,
         }
         self._dev_modality_stats = None
         self._dev_modality_stats_id = None
@@ -183,13 +184,14 @@ class ContinuousCombinationEvaluator(CombinationEvaluator[pd.Series], ABC):
 
         n = np.zeros(n_mod, dtype=float)
         sum_y = np.zeros(n_mod, dtype=float)
-        # dev may have a modality train doesn't — skip
-        values = {mod_to_pos[m]: np.asarray(v, dtype=float) for m, v in dev_xagg.items() if m in mod_to_pos}
-        # own limits, not those of train: the level of the target may have moved
-        limits = self._limits(np.concatenate([*(v.ravel() for v in values.values()), np.zeros(0)]))
-        for pos, arr in values.items():
+        for modality, values in dev_xagg.items():
+            pos = mod_to_pos.get(modality)
+            if pos is None:
+                continue  # dev may have a modality train doesn't — skip
+            arr = np.asarray(values, dtype=float)
             n[pos] = arr.size
-            sum_y[pos] = float(arr.clip(*limits).sum())
+            # limits read on train: nothing is learned on the sample used for validation
+            sum_y[pos] = float(arr.clip(*train_stats["limits"]).sum())
 
         self._dev_modality_stats = {
             "n_per_mod": n,
@@ -443,7 +445,7 @@ class KruskalCombinations(ContinuousCombinationEvaluator):
     :func:`scipy.stats.kruskal` — bit-exact agreement pinned by parity tests.
 
     Ranks are not sensitive to extreme values, but target means are: the viability tests
-    compare them with the target of each sample capped at its 1% and 99% quantiles, as
+    compare them with the target capped at its 1% and 99% train quantiles, as
     :class:`BicContinuousCombinations` does.
     """
 
@@ -455,10 +457,10 @@ class BicContinuousCombinations(BicCombinationEvaluator, ContinuousCombinationEv
 
     See :ref:`BicCombinations`. Compares means (squared error), when
     :class:`KruskalCombinations` compares ranks. So that a few extreme values do not
-    decide the groups, the target is capped at its 1% and 99% quantiles, for the ranking
-    and for the viability tests on target means (each sample at its own quantiles). The
-    target means shown to the user use the raw values. Viability tests with
-    :class:`TargetMedian` use the raw values as well: extreme values do not move a median.
+    decide the groups, the target is capped at its 1% and 99% train quantiles, for the
+    ranking and for the viability tests on target means (train, dev and folds). The target
+    means shown to the user use the raw values. Viability tests with :class:`TargetMedian`
+    use the raw values as well: extreme values do not move a median.
     """
 
     def _bounded(self, xagg: AggregatedSample | pd.Series | pd.DataFrame, labels: list) -> pd.Series:

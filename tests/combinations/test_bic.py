@@ -171,7 +171,7 @@ def test_one_extreme_target_value_does_not_drop_the_feature(evaluator_cls, nan: 
 @pytest.mark.parametrize("evaluator_cls", [BicContinuousCombinations, KruskalCombinations])
 @pytest.mark.parametrize("dirty_sample", ["train", "dev", "fold"])
 def test_one_extreme_target_value_does_not_break_the_robustness_checks(dirty_sample: str, evaluator_cls) -> None:
-    """Target means are compared between samples with the target of each sample capped at its own quantiles."""
+    """Target means are compared between samples with the target capped at the limits read on train."""
     samples = {name: _sample("continuous", seed) for seed, name in enumerate(("train", "dev", "fold"), start=1)}
     codes = []
     for dirty in (False, True):
@@ -194,17 +194,34 @@ def test_one_extreme_target_value_does_not_break_the_robustness_checks(dirty_sam
 
 
 @pytest.mark.parametrize("evaluator_cls", [BicContinuousCombinations, KruskalCombinations])
-def test_a_shifted_dev_target_does_not_drop_the_feature(evaluator_cls) -> None:
-    """Only the order of the target means matters: each sample is capped at its own quantiles."""
+def test_dev_and_folds_are_capped_at_the_train_limits(evaluator_cls) -> None:
+    """Nothing is learned on the samples used for validation."""
+    train = pd.Series({"a": [float(v) for v in range(100)], "b": [float(v) for v in range(100, 200)]})
+    other = pd.Series({"a": [-1e6, 50.0], "b": [150.0, 1e6]})
+    evaluator = evaluator_cls()
+    evaluator.samples.set(train=train, dev=other)
+    evaluator._cache_modality_stats()
+    low, high = evaluator._limits(np.arange(200.0))
+    assert 0 < low < high < 199
+    np.testing.assert_allclose(evaluator._get_dev_modality_stats()["sum_y_per_mod"], [low + 50, 150 + high])
+    # folds are tested by taking the place of dev
+    evaluator.samples.set(train=train, folds=[other * 1])
+    evaluator.samples.dev = evaluator.samples.folds[0]
+    np.testing.assert_allclose(evaluator._get_dev_modality_stats()["sum_y_per_mod"], [low + 50, 150 + high])
+
+
+@pytest.mark.parametrize("evaluator_cls", [BicContinuousCombinations, KruskalCombinations])
+def test_a_dev_target_outside_of_the_train_limits_drops_the_feature(evaluator_cls) -> None:
+    """The train limits no longer apply to dev: the groups can not be validated."""
     X, y = _sample("continuous", 1)
     X_dev, y_dev = _sample("continuous", 2, n=900)
-    codes = []
-    for shift in (0, 1000, -1000):
-        carver = ContinuousCarver(Features(numericals=["x"]), min_freq=0.1, combination_evaluator=evaluator_cls())
-        codes.append(carver.fit(X.copy(), y, X_dev=X_dev.copy(), y_dev=y_dev + shift).transform(X)["x"])
-    assert codes[0].nunique() > 2
-    pd.testing.assert_series_equal(codes[0], codes[1])
-    pd.testing.assert_series_equal(codes[0], codes[2])
+    kept = []
+    for shift in (0, 1000):
+        features = Features(numericals=["x"])
+        carver = ContinuousCarver(features, min_freq=0.1, combination_evaluator=evaluator_cls())
+        carver.fit(X.copy(), y, X_dev=X_dev.copy(), y_dev=y_dev + shift)
+        kept.append(len(carver.features))
+    assert kept == [1, 0]
 
 
 def test_fitted_statistics_show_the_raw_target_means() -> None:

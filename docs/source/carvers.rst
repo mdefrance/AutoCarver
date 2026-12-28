@@ -179,7 +179,7 @@ Continuous Regression
 
 Within :class:`ContinuousCarver`, a continuous target consists of a column :math:`y` that contains values from :math:`-\inf` to :math:`+\inf` (no ``str``).
 
-By default, combinations are ranked by the :ref:`BIC <BicCombinations>` they gain, computed on the target capped at its 1% and 99% quantiles so that a few extreme values do not decide the modalities. Viability tests compare the means of the capped target too, train, dev and folds being each capped at their own quantiles. The target means shown in ``summary`` use the raw values.
+By default, combinations are ranked by the :ref:`BIC <BicCombinations>` they gain, computed on the target capped at its 1% and 99% train quantiles so that a few extreme values do not decide the modalities. Viability tests compare the means of the same capped target on train, dev and folds: a feature is dropped when the target of dev moved outside of the train limits. The target means shown in ``summary`` use the raw values.
 
 With :class:`KruskalCombinations`, the association with a categorical/ordinal feature :math:`x` is computed using `scipy.stats.kruskal <https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.kruskal.html>`_ on the raw values. Viability tests use the capped target as well.
 

@@ -748,7 +748,7 @@ Kruskal's H Combinations
 ^^^^^^^^^^^^^^^^^^^^^^^^
 
 See :ref:`kruskal` for more details on the metric. The viability tests compare target means with the
-target of each sample capped at its 1% and 99% quantiles, as for :ref:`BIC <BicCombinations>`.
+target capped at its 1% and 99% train quantiles, as for :ref:`BIC <BicCombinations>`.
 
 .. autoclass:: AutoCarver.combinations.KruskalCombinations
     :members: save, load
@@ -850,9 +850,9 @@ gains over not using the feature at all:
   minus one. The order of ordinal levels is not used.
 * For continuous targets, :math:`D_1 - D_k = -n \log(1 - \eta^2)`, :math:`\eta^2` being the
   share of the variance explained by the groups, and :math:`p = 1`. The target is capped at its
-  1% and 99% quantiles (unless both are equal), so that a few extreme values do not decide the
-  groups. The viability tests on target means do the same, with the quantiles of each sample
-  (train, dev and folds); the target means shown to the user use the raw values.
+  1% and 99% train quantiles (unless both are equal), so that a few extreme values do not
+  decide the groups. The viability tests on target means use the same limits on train, dev and
+  folds; the target means shown to the user use the raw values.
 
 The deviance removed grows with :math:`n` when the cost only grows with :math:`\log(n)`: more
 observations allow more modalities, up to ``max_n_mod``. Tschuprow's T, in comparison, charges the
