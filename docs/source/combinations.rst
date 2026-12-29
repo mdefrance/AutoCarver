@@ -320,10 +320,13 @@ The DP is a **search-strategy optimisation**, not a statistical change.
     * **Escalation is off by default** (``"dp_escalate": False`` in the config).
       If no candidate in the first ``dp_top_k_initial`` (2000) is viable, the
       feature is dropped with a warning, even if a viable grouping exists further
-      down the ranking.
-    * **NaN is placed in a second stage.** With ``dropna=True`` the NaN placements
-      are searched on the already-grouped labels of the non-NaN winner, not over
-      every consecutive partition that includes NaN.
+      down the ranking. With BIC, the batch holds the best 2000 of each number of
+      modalities: the first viable one is returned, and a better one may exist among
+      those of another size left out of the batch.
+    * **NaN is placed in a second stage**, except with BIC, whose DP places it. With
+      ``dropna=True``, the other metrics do not search every consecutive partition that
+      includes NaN: they place it around the best non-NaN partitions, or on the
+      already-grouped labels of the non-NaN winner (multiclass and ordinal targets).
     * **Ordinal τ-b / Somers' D** re-score a top-K ranked by their numerator, so a
       better-scoring viable candidate outside that batch can be missed.
     * **Categorical features** are first ordered by target rate (or by

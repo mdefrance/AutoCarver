@@ -104,7 +104,7 @@ The three libraries answer "what's a good bin?" with very different objectives:
      - Objective
      - Constraint surface
    * - **AutoCarver**
-     - Maximize the gain in **BIC** (default), or **Tschuprow's T** or **Cramér's V** between the carved feature and the binary target — generalised to a K-class :math:`\chi^2` for the joint :class:`MulticlassCarver` (see :ref:`MulticlassChi2`) — or **Kruskal-Wallis H** for continuous targets — via **exhaustive top-K interval DP** over consecutive segmentations. The DP exploits additive decomposability of :math:`H` (and of :math:`\chi^2` at fixed :math:`k`) to enumerate the top-K partitions in closed form. The result is the best viable consecutive grouping when one lies in the first top-K batch (or with ``dp_escalate=True``); the NaN placement is searched in a second stage on the already-grouped labels, so the overall search is not exhaustive. NaN groupings are fanned out and re-scored in closed form. See :ref:`DPTopK` for details and parity guarantees against ``scipy.stats``.
+     - Maximize the gain in **BIC** (default), or **Tschuprow's T** or **Cramér's V** between the carved feature and the binary target — generalised to a K-class :math:`\chi^2` for the joint :class:`MulticlassCarver` (see :ref:`MulticlassChi2`) — or **Kruskal-Wallis H** for continuous targets — via **exhaustive top-K interval DP** over consecutive segmentations. The DP exploits additive decomposability of :math:`H` (and of :math:`\chi^2` at fixed :math:`k`) to enumerate the top-K partitions in closed form. The result is the best viable consecutive grouping when one lies in the first top-K batch (or with ``dp_escalate=True``). With BIC, missing values are placed by the DP as well. With the other metrics, they are tried around the best partitions only, so the overall search is not exhaustive. See :ref:`DPTopK` for details and parity guarantees against ``scipy.stats``.
      - ``min_freq`` (minimum bucket share, gated by a Wilson score CI at significance ``min_freq_alpha`` — see :ref:`MinFreqViability`), ``max_n_mod`` (cap on number of modalities), monotonic ordering for ordinal features (enforced by :class:`OrdinalDiscretizer`), and a dev-set veto: any candidate that flips its target-rate ordering on the dev set is rejected.
    * - **optbinning**
      - Maximize **Information Value (IV)** (binary) or split-gain analogues. A CART decision tree first produces pre-bins (``prebinning_method="cart"`` by default); the optimal merge of those pre-bins is then solved with constraint programming (CP-SAT, the default ``solver="cp"``) or a mixed-integer program (``solver="mip"``).
@@ -237,7 +237,7 @@ A reasonable rule of thumb: reach for **KBinsDiscretizer** when binning is a *pr
 Benchmark notebook
 ------------------
 
-A runnable side-by-side benchmark on two public datasets — Home Credit Default Risk (binary, mixed dtypes, via Kaggle) and Allstate Claims Severity (regression, mixed dtypes, via Kaggle) — comparing the three libraries on fit time, downstream-model score, ``train`` → ``test`` score drop, and one-hot model size:
+A runnable side-by-side benchmark on two public datasets — Home Credit Default Risk (binary, mixed dtypes, via Kaggle) and Allstate Claims Severity (regression, mixed dtypes, via Kaggle) — comparing the three libraries on fit time, downstream-model score, ``train`` → ``test`` score drop, and one-hot model size. AutoCarver and optbinning are also compared at the same model size:
 
 .. toctree::
     :glob:
@@ -245,11 +245,13 @@ A runnable side-by-side benchmark on two public datasets — Home Credit Default
 
     examples/Comparison/comparison_notebook
 
-The numbers are illustrative — single run, single machine, fixed seed — and are **not** an IV / Tschuprow's T leaderboard, since those metrics structurally favour the library whose objective they are. Re-run on your own data before drawing conclusions.
+With 5 bins at most, AutoCarver and optbinning have the same score on Home Credit, with 37% fewer columns for AutoCarver. At the same number of columns, AutoCarver is ahead on both datasets. It takes about twice as long to fit.
+
+The numbers are illustrative (5 random splits, one machine, two datasets, one linear model) and are **not** an IV / Tschuprow's T leaderboard, since those metrics structurally favour the library whose objective they are. Re-run on your own data before drawing conclusions.
 
 
 Caveats
 -------
 
 * All three libraries are actively maintained; the table reflects the public APIs as of AutoCarver |release| (2026-05). Open an issue if anything has drifted.
-* The DP top-K search strategy is statistically equivalent to the previous enumerate-and-score path: parity tests pin bit-exact agreement against :func:`scipy.stats.kruskal` (continuous) and :func:`scipy.stats.chi2_contingency` (binary, ``correction=False``; V/T are then bias-corrected, see :ref:`stats_bias_correction`). Comparison numbers on this page predate that correction. Performance numbers in older issues, pre-DP, are no longer representative.
+* The DP top-K search strategy is statistically equivalent to the previous enumerate-and-score path: parity tests pin bit-exact agreement against :func:`scipy.stats.kruskal` (continuous) and :func:`scipy.stats.chi2_contingency` (binary, ``correction=False``; V/T are then bias-corrected, see :ref:`stats_bias_correction`). Performance numbers in older issues, pre-DP, are no longer representative.
