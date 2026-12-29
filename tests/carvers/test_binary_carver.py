@@ -10,6 +10,7 @@ from AutoCarver import BinaryCarver
 from AutoCarver.carvers.binary_carver import get_crosstab
 from AutoCarver.carvers.utils.base_carver import Sample, Samples
 from AutoCarver.combinations import (
+    BicCombinations,
     CombinationEvaluator,
     CramervCombinations,
     KruskalCombinations,
@@ -137,7 +138,7 @@ def test_binary_carver_selection_consistent_after_reload(tmp_path: Path):
         return {feature.version: sorted(feature.measures) for feature in selected_features}
 
     assert measures_used(carver.features) == measures_used(loaded_carver.features)
-    assert isinstance(carver.combination_evaluator, TschuprowtCombinations)
+    assert isinstance(carver.combination_evaluator, BicCombinations)
     assert carver.max_n_mod == 5
 
     max_n_mod = 8

@@ -2,20 +2,15 @@
 for binary classification tasks.
 """
 
-from warnings import warn
-
 import numpy as np
 import pandas as pd
 
 from AutoCarver.carvers.utils.base_carver import BaseCarver, Samples, parallel_aggregate
-from AutoCarver.combinations import BicCombinations, CombinationEvaluator, TschuprowtCombinations
+from AutoCarver.combinations import BicCombinations, CombinationEvaluator
 from AutoCarver.combinations.binary.binary_target_rates import BinaryTargetRate
 from AutoCarver.discretizers.utils.base_discretizer import ProcessingConfig
 from AutoCarver.features import BaseFeature, Features
 from AutoCarver.utils import extend_docstring
-
-# below this many train observations of the rarest class, BIC keeps modalities whose rates do not hold
-MIN_RARE_CASES = 300
 
 
 class BinaryCarver(BaseCarver):
@@ -52,17 +47,13 @@ class BinaryCarver(BaseCarver):
         combination_evaluator : CombinationEvaluator, optional
             Pre-built evaluator instance measuring association between
             :class:`Features` and a binary target. Defaults to
-            :class:`BicCombinations`, replaced at fit time (with a warning) by
-            :class:`TschuprowtCombinations` when the rarest class has fewer than
-            300 observations in the train sample. An evaluator passed explicitly is
-            never replaced.
+            :class:`BicCombinations`.
 
             .. tip::
                 * Use :ref:`BicCombinations` to keep as many modalities as the sample size supports.
                 * Use :ref:`TschuprowtCombinations` for less, more robust, modalities.
                 * Use :ref:`CramervCombinations` for more, less robust, modalities.
         """
-        self._uses_default_evaluator = combination_evaluator is None
         combination_evaluator = self._resolve_evaluator(combination_evaluator)
 
         super().__init__(
@@ -80,18 +71,6 @@ class BinaryCarver(BaseCarver):
         y_values = np.unique(samples.train.y)
         if not ((0 in y_values) and (1 in y_values)) or len(y_values) != 2:
             raise ValueError(f"[{self.__name__}] y must be a binary Series of 0 and 1 (int or float, not object)")
-
-        n_rare = int(samples.train.y.value_counts().min())
-        if self._uses_default_evaluator and n_rare < MIN_RARE_CASES:
-            warn(
-                f"[{self.__name__}] only {n_rare} train observations in the rarest class (< {MIN_RARE_CASES}): "
-                "using TschuprowtCombinations instead of BicCombinations. "
-                "Pass combination_evaluator to choose explicitly.",
-                UserWarning,
-                stacklevel=3,
-            )
-            self.combination_evaluator = TschuprowtCombinations()
-            self.combination_evaluator.verbose = self.config["verbose"]
 
         return super()._prepare_samples(samples)
 

@@ -2,8 +2,6 @@
 (the documented recommendation) so users can construct a carver without
 tuning from scratch."""
 
-import warnings
-
 import numpy as np
 import pandas as pd
 import pytest
@@ -14,8 +12,6 @@ from AutoCarver.combinations import (
     BicContinuousCombinations,
     BicMulticlassCombinations,
     BicOrdinalCombinations,
-    CramervCombinations,
-    TschuprowtCombinations,
 )
 from AutoCarver.features import Features
 
@@ -75,41 +71,20 @@ def test_bic_is_the_default_evaluator(carver_class, evaluator_class):
     assert type(carver.combination_evaluator) is evaluator_class
 
 
-def _rare_sample(n_rare: int, rare_class: int = 1) -> tuple[pd.DataFrame, pd.Series]:
-    y = np.full(3000, 1 - rare_class)
-    y[:n_rare] = rare_class
-    x = np.random.default_rng(0).normal(size=3000) + y
-    return pd.DataFrame({"x": x}), pd.Series(y)
-
-
-@pytest.mark.parametrize("rare_class", [0, 1])
-@pytest.mark.parametrize("n_rare, evaluator_class", [(299, TschuprowtCombinations), (300, BicCombinations)])
-def test_binary_default_depends_on_the_rarest_class(rare_class, n_rare, evaluator_class, tmp_path):
-    X, y = _rare_sample(n_rare, rare_class)
-    carver = BinaryCarver(Features(numericals=["x"]))
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
-        carver.fit(X, y)
-    assert type(carver.combination_evaluator) is evaluator_class
-    assert any("rarest class" in str(w.message) for w in caught) == (n_rare < 300)
+def test_binary_default_is_bic_with_a_rare_class(tmp_path):
+    y = pd.Series(np.repeat([0, 1], [2950, 50]))
+    X = pd.DataFrame({"x": np.random.default_rng(0).normal(size=3000) + y})
+    carver = BinaryCarver(Features(numericals=["x"])).fit(X, y)
+    assert type(carver.combination_evaluator) is BicCombinations
 
     carver.save(tmp_path / "carver.json")
-    assert type(BinaryCarver.load(tmp_path / "carver.json").combination_evaluator) is evaluator_class
+    assert type(BinaryCarver.load(tmp_path / "carver.json").combination_evaluator) is BicCombinations
 
 
-@pytest.mark.parametrize("evaluator_class", [BicCombinations, CramervCombinations])
-def test_explicit_evaluator_is_never_replaced(evaluator_class, recwarn):
-    X, y = _rare_sample(100)
-    carver = BinaryCarver(Features(numericals=["x"]), combination_evaluator=evaluator_class()).fit(X, y)
-    assert type(carver.combination_evaluator) is evaluator_class
-    assert not any("rarest class" in str(w.message) for w in recwarn)
-
-
-def test_one_vs_rest_picks_the_default_of_each_class():
-    """Class 2 has 200 observations (T), class 1 has 1400 (BIC)."""
+def test_one_vs_rest_uses_bic_for_every_class():
+    """Class 2 has 200 observations, class 1 has 1400."""
     y = pd.Series(np.repeat([0, 1, 2], [1400, 1400, 200]))
     X = pd.DataFrame({"x": np.random.default_rng(0).normal(size=3000) + y})
-    with pytest.warns(UserWarning, match="only 200 train observations"):
-        carver = OneVsRestCarver(Features(numericals=["x"])).fit(X, y)
+    carver = OneVsRestCarver(Features(numericals=["x"])).fit(X, y)
     metrics = {f.version_tag: set(f.history.columns) & {"bic", "tschuprowt"} for f in carver.features}
-    assert metrics == {"1": {"bic"}, "2": {"tschuprowt"}}
+    assert metrics == {"1": {"bic"}, "2": {"bic"}}

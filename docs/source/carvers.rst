@@ -97,7 +97,7 @@ At the basis of :class:`BinaryCarver`'s' built-in association measures lays `pan
 It is computed only once per feature :math:`x` against the binary target :math:`y`.
 The crosstab between :math:`y` and each possible combination of modalities of :math:`x` is then obtained via a vectorized, `numpy.add <https://numpy.org/doc/stable/reference/generated/numpy.ufunc.at.html>`_. powered, implementation of `pandas.groupby <https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.groupby.html>`_.
 
-By default, combinations are ranked by the :ref:`BIC <BicCombinations>` they gain: an extra modality is kept when the information it adds outweighs its cost, which matters less as the sample grows. When the rarest class has fewer than 300 observations in the train sample, :class:`BinaryCarver` uses Tschuprow's :math:`T` instead and says so with a warning, because BIC then tends to keep modalities whose rates do not hold on new data. Pass ``combination_evaluator`` to choose the metric yourself: it is never replaced.
+By default, combinations are ranked by the :ref:`BIC <BicCombinations>` they gain: an extra modality is kept when the information it adds outweighs its cost, which matters less as the sample grows. Pass ``combination_evaluator`` to choose another metric.
 
 For Tschuprow's :math:`T` and Cramér's :math:`V`, :class:`BinaryCarver` takes advantage of `scipy.stats.chi2_contingency <https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.chi2_contingency.html>`_ to perform association measuring.
 It gives Pearson's :math:`\chi^2` statistics computed from crosstabs.
@@ -158,7 +158,7 @@ One-vs-Rest Classification
 
 For values :math:`y_0` to :math:`y_{n_y-1}` of :math:`y`, an indicator feature is built: :math:`Y_0 = \mathbb{1}_{y=y_0}` to :math:`Y_{n_y-1} = \mathbb{1}_{y=y_{n_y-1}}`.
 
-:class:`OneVsRestCarver` repeatedly applies :class:`BinaryCarver` for features :math:`Y_0` to :math:`Y_{n_y-1}` (:math:`n_y - 1` fits — one class is held out as the implicit reference). Thus, the same association measures are implemented: :ref:`BIC <BicCombinations>` (default), Tschuprow's :math:`T` and Cramér's :math:`V`. The default is chosen for each class: Tschuprow's :math:`T` replaces BIC for the classes with fewer than 300 train observations.
+:class:`OneVsRestCarver` repeatedly applies :class:`BinaryCarver` for features :math:`Y_0` to :math:`Y_{n_y-1}` (:math:`n_y - 1` fits — one class is held out as the implicit reference). Thus, the same association measures are implemented: :ref:`BIC <BicCombinations>` (default), Tschuprow's :math:`T` and Cramér's :math:`V`.
 
 For two combinations of modalities of a feature :math:`x`, a higher :math:`T` or :math:`V` value indicates a stronger relationship with the binary target :math:`Y`.
 

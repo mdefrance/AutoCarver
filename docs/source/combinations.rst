@@ -12,8 +12,7 @@ A pre-built :class:`CombinationEvaluator` instance can be passed to any carver v
 :class:`BicCombinations` for :class:`BinaryCarver` / :class:`OneVsRestCarver`,
 :class:`BicMulticlassCombinations` for the joint :class:`MulticlassCarver`,
 :class:`BicContinuousCombinations` for :class:`ContinuousCarver`, and
-:class:`BicOrdinalCombinations` for :class:`OrdinalCarver`. For a binary target whose rarest
-class has fewer than 300 train observations, :class:`TschuprowtCombinations` is used instead.
+:class:`BicOrdinalCombinations` for :class:`OrdinalCarver`.
 
 The animation below starts from the six ordered bins a
 :class:`QuantitativeDiscretizer` produces (its final state — see
@@ -872,20 +871,19 @@ reject.
 .. code-block:: python
 
     from AutoCarver import BinaryCarver
-    from AutoCarver.combinations import BicCombinations, TschuprowtCombinations
+    from AutoCarver.combinations import TschuprowtCombinations
 
-    # BIC, or Tschuprow's T under 300 train observations of the rarest class
+    # BIC by default
     carver = BinaryCarver(features=features)
 
-    # always the metric you pass
+    # or the metric you pass
     carver = BinaryCarver(features=features, combination_evaluator=TschuprowtCombinations())
-    carver = BinaryCarver(features=features, combination_evaluator=BicCombinations())
 
 .. warning::
 
     With a rare class, BIC may keep modalities almost empty of it, whose rates do not hold on new
-    data. This is why the default changes under 300 observations. The number of observations
-    matters here, not their share of the sample.
+    data. The number of observations matters here, not their share of the sample. If a single
+    feature is read on its own, check these modalities, or pass :class:`TschuprowtCombinations`.
 
 .. autoclass:: AutoCarver.combinations.BicCombinations
     :members: save, load
