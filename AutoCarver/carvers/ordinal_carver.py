@@ -146,7 +146,7 @@ class OrdinalCarver(BaseCarver):
 
         Threaded across features when ``n_jobs > 1`` (pd.crosstab emits one column per ordinal
         level, sorted ascending — correct ordinal column order)."""
-        return parallel_aggregate(get_crosstab, self.features, X, y, self.config.n_jobs)
+        return parallel_aggregate(get_crosstab, self.features, X, y, self.config["n_jobs"])
 
     def _fit_rate_reference(self, xagg: pd.Series | pd.DataFrame) -> None:
         """Fits the ridit reference from the raw train crosstab before the pre-combination

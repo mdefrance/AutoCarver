@@ -52,7 +52,7 @@ class OneVsRestCarver(BinaryCarver):
         )
 
         # multiclass cannot copy inplace
-        if not self.config.copy:
+        if not self.config["copy"]:
             print("WARNING: can't set copy=False for OneVsRestCarver (no inplace DataFrame.assign).")
 
     def _prepare_samples(self, samples: Samples) -> Samples:
@@ -94,7 +94,7 @@ class OneVsRestCarver(BinaryCarver):
 
         # iterating over each class minus one
         for n, y_class in enumerate(y_classes):
-            if self.config.verbose:
+            if self.config["verbose"]:
                 print(f"\n---------\n[{self.__name__}] Fit y={y_class} ({n + 1}/{len(y_classes)})\n------")
 
             train_y_class = get_one_vs_rest(samples.train.y, y_class)
@@ -136,7 +136,7 @@ class OneVsRestCarver(BinaryCarver):
             kept_features += [feature.version for feature in self.features if feature.version_tag != y_class]
             self.features.keep(kept_features)
 
-            if self.config.verbose:
+            if self.config["verbose"]:
                 print("---------\n")
 
         # re-init BaseDiscretizer state to reflect the final multiclass features,

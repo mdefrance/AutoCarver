@@ -125,7 +125,7 @@ class NestedDiscretizer(BaseDiscretizer):
 
         super().fit(X, y)
 
-        if self.config.verbose:  # verbose if requested
+        if self.config["verbose"]:  # verbose if requested
             print("\n")
 
         return self
@@ -165,7 +165,7 @@ class NestedDiscretizer(BaseDiscretizer):
         """
         # working columns finest-to-coarsest: the (possibly versioned) output column + parents
         level_columns = [feature.version] + feature.parents
-        alpha = self.config.min_freq_alpha
+        alpha = self.config["min_freq_alpha"]
 
         # parent maps between consecutive levels, derived (and validated) from data
         parent_maps = [
@@ -237,8 +237,8 @@ class NestedDiscretizer(BaseDiscretizer):
     def _target_sort(self, X: pd.DataFrame, y: pd.Series) -> None:
         """Sorts each feature's buckets by target rate (mirrors CategoricalDiscretizer)."""
         # scoring y levels when a scale was resolved (e.g. train ridits from OrdinalCarver)
-        if self.config.y_level_scores is not None:
-            y = map_y_level_scores(y, self.config.y_level_scores, self.__name__)
+        if self.config["y_level_scores"] is not None:
+            y = map_y_level_scores(y, self.config["y_level_scores"], self.__name__)
         target_rates = X[self.features.versions].apply(series_target_rate, y=y, axis=0)
         self.features.update(
             {feature: list(sorted_values) for feature, sorted_values in target_rates.items()},

@@ -85,6 +85,10 @@ class ProcessingConfig:
     rescue_rare: bool | None = None
     dp_escalate: bool = False
 
+    def __getitem__(self, key: str):
+        """Reads an option by name, ``config["n_jobs"]``."""
+        return getattr(self, key)
+
 
 # Backward-compatible alias: this config was historically named ``DiscretizerConfig`` but is
 # shared by discretizers, carvers and selectors — the neutral ``ProcessingConfig`` is preferred.
@@ -323,7 +327,7 @@ class BaseDiscretizer(ABC, BaseEstimator, TransformerMixin):
 
         # copying X
         x_copy = X
-        if self.config.copy:
+        if self.config["copy"]:
             x_copy = X.copy()
 
         # checking for input columns by feature name
@@ -451,7 +455,7 @@ class BaseDiscretizer(ABC, BaseEstimator, TransformerMixin):
             raise RuntimeError(f"[{self.__name__}] Features not fitted: {str(missing_features)}.")
 
         # setting features in ordinal encoding mode
-        self.features.ordinal_encoding = bool(self.config.ordinal_encoding)
+        self.features.ordinal_encoding = bool(self.config["ordinal_encoding"])
 
         # setting fitted as True to raise alerts
         self.is_fitted = True
@@ -515,13 +519,13 @@ class BaseDiscretizer(ABC, BaseEstimator, TransformerMixin):
         # so threads overlap the columns with zero pickling — unlike a process pool, whose per-column
         # ship-and-return costs more than the compute (measured). ``n_jobs`` gates the width and stays
         # 1 inside the carver's discretize workers, which keep the no-copy serial path below.
-        if self.config.n_jobs > 1 and len(quantitatives) > 1:
+        if self.config["n_jobs"] > 1 and len(quantitatives) > 1:
             # threaded: hand each thread its own column copy (pandas 2.x has no copy-on-write) so the
             # in-place nan-masking never races on the shared frame.
             def _one(feature: BaseFeature) -> tuple[str, np.ndarray]:
                 return transform_quantitative_feature(feature, sample.X[feature.version].copy(), x_len)
 
-            with ThreadPoolExecutor(max_workers=self.config.n_jobs) as executor:
+            with ThreadPoolExecutor(max_workers=self.config["n_jobs"]) as executor:
                 transformed = list(executor.map(_one, quantitatives))
         else:
             transformed = [
@@ -577,7 +581,7 @@ class BaseDiscretizer(ABC, BaseEstimator, TransformerMixin):
 
     def _log_if_verbose(self, prefix: str = " -") -> None:
         """prints logs if requested"""
-        if self.config.verbose:
+        if self.config["verbose"]:
             print(f"{prefix} [{self.__name__}] Fit {str(self.features)}")
 
     def to_json(self, light_mode: bool = False) -> dict:
@@ -600,21 +604,21 @@ class BaseDiscretizer(ABC, BaseEstimator, TransformerMixin):
             "min_freq": self._min_freq,
             "is_fitted": self.is_fitted,
             "config": {
-                "dropna": self.config.dropna,
-                "n_jobs": self.config.n_jobs,
-                "verbose": self.config.verbose,
-                "ordinal_encoding": self.config.ordinal_encoding,
-                "copy": self.config.copy,
-                "min_freq_alpha": self.config.min_freq_alpha,
-                "rescue_rare": self.config.rescue_rare,
-                "dp_escalate": self.config.dp_escalate,
+                "dropna": self.config["dropna"],
+                "n_jobs": self.config["n_jobs"],
+                "verbose": self.config["verbose"],
+                "ordinal_encoding": self.config["ordinal_encoding"],
+                "copy": self.config["copy"],
+                "min_freq_alpha": self.config["min_freq_alpha"],
+                "rescue_rare": self.config["rescue_rare"],
+                "dp_escalate": self.config["dp_escalate"],
                 # list of pairs: JSON would stringify int keys; levels may be numpy scalars
                 "y_level_scores": (
                     None
-                    if self.config.y_level_scores is None
+                    if self.config["y_level_scores"] is None
                     else [
                         [level.item() if hasattr(level, "item") else level, float(score)]
-                        for level, score in self.config.y_level_scores.items()
+                        for level, score in self.config["y_level_scores"].items()
                     ]
                 ),
             },

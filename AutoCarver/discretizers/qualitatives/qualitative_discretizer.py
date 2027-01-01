@@ -60,7 +60,7 @@ class QualitativeDiscretizer(BaseDiscretizer):
                 sample.X,
                 self.min_freq,
                 self.__name__,
-                rescue_rare=bool(self.config.rescue_rare),
+                rescue_rare=bool(self.config["rescue_rare"]),
             )
 
         # converting non-str columns
@@ -91,7 +91,7 @@ class QualitativeDiscretizer(BaseDiscretizer):
         # discretizing features based on each feature's values_order
         super().fit(**sample)
 
-        if self.config.verbose:  # verbose if requested
+        if self.config["verbose"]:  # verbose if requested
             print("------\n")
 
         return self

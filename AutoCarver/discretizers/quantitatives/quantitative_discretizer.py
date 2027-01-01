@@ -74,7 +74,7 @@ class QuantitativeDiscretizer(BaseDiscretizer):
         # discretizing features based on each feature's values_order
         super().fit(X, y)
 
-        if self.config.verbose:  # verbose if requested
+        if self.config["verbose"]:  # verbose if requested
             print("------\n")
 
         return self
@@ -95,7 +95,7 @@ class QuantitativeDiscretizer(BaseDiscretizer):
         """Fit the OrdinalDiscretizer on the continuous features with rare modalities."""
 
         # rare quantiles can exist because of overrepresented values (more frequent than min_freq)
-        has_rare = check_frequencies(X, self.features, self.min_freq, self.config.min_freq_alpha)
+        has_rare = check_frequencies(X, self.features, self.min_freq, self.config["min_freq_alpha"])
         self._fit_sub_discretizer(OrdinalDiscretizer, has_rare, X, y)
 
 
