@@ -10,7 +10,7 @@ from AutoCarver.combinations import (
     KruskalCombinations,
     TschuprowtCombinations,
 )
-from AutoCarver.discretizers.utils.base_discretizer import ProcessingConfig, Sample, resolve_processing_config
+from AutoCarver.discretizers.utils.base_discretizer import ProcessingConfig, Sample
 from AutoCarver.features import Features
 from AutoCarver.utils.dependencies import has_idisplay
 
@@ -162,8 +162,8 @@ def test_prepare_samples(features, evaluator, samples):
         assert feature.dropna is True
 
 
-# what a carver stores and hands to discretize: every key resolved, carver context defaults
-CARVER_CONFIG = resolve_processing_config(None, dropna=True, ordinal_encoding=True, rescue_rare=True)
+# what a carver stores and hands to discretize when no option is given
+CARVER_CONFIG = BaseCarver._default_config
 
 
 def test_discretize_train(features, samples):
