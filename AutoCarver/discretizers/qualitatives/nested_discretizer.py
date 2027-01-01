@@ -27,7 +27,7 @@ class NestedDiscretizer(BaseDiscretizer):
     """Automatic discretization of nested qualitative features.
 
     For each :class:`NestedFeature`, modalities of the finest (output) column whose frequency
-    is significantly below ``min_freq`` (Wilson upper bound at ``config.min_freq_alpha``) are
+    is significantly below ``min_freq`` (Wilson upper bound at ``config["min_freq_alpha"]``) are
     rolled up to the coarser modality they are nested within — derived from the data. This
     repeats level by level until all surviving modalities are frequent enough or the coarsest
     level is reached, collapsing every nested column into the single output column.

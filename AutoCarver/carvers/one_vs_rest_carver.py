@@ -1,7 +1,3 @@
-"""Tool to build optimized buckets out of Quantitative and Qualitative features
-for multiclass classification tasks.
-"""
-
 from collections.abc import Iterable
 from typing import Any, Self, overload
 

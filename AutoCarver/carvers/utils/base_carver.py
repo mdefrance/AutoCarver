@@ -1,7 +1,3 @@
-"""Tool to build optimized buckets out of Quantitative and Qualitative features
-for any task.
-"""
-
 import json
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable
@@ -244,7 +240,7 @@ class BaseCarver(BaseDiscretizer, ABC):
         ----------
         min_freq : float
             Minimum frequency per modality. Tested via a Wilson upper bound at
-            significance :attr:`ProcessingConfig.min_freq_alpha` (see
+            significance ``config["min_freq_alpha"]`` (see
             :ref:`MinFreqViability`).
 
             * Features need at least one modality with frequency significantly
@@ -409,7 +405,7 @@ class BaseCarver(BaseDiscretizer, ABC):
             Target for ``X``. Without it only the frequency-based metrics
             (PSI, chi-square homogeneity test) are computed, by default ``None``.
         alpha : float, optional
-            Significance level, defaults to :attr:`ProcessingConfig.min_freq_alpha`.
+            Significance level, defaults to ``config["min_freq_alpha"]``.
 
         Returns
         -------
@@ -1041,7 +1037,7 @@ def discretize(
         results = list(pool.imap_unordered(_discretize_chunk_worker, payloads))
 
     # copy before merging so we never mutate the caller's frame in place — the serial path returns
-    # a fresh (discretizer-copied) frame regardless of ``config.copy``, so we match that here.
+    # a fresh (discretizer-copied) frame regardless of ``config["copy"]``, so we match that here.
     samples.train.X = samples.train.X.copy()
     if has_dev:
         samples.dev.X = samples.dev.X.copy()

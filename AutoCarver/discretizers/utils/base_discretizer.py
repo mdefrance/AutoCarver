@@ -1,7 +1,3 @@
-"""Base tools to build simple buckets out of Quantitative and Qualitative features
-for a binary classification model.
-"""
-
 import json
 from abc import ABC
 from collections.abc import Iterable
@@ -20,6 +16,15 @@ from AutoCarver.utils import extend_docstring, fill_config
 
 class ProcessingConfig(TypedDict, total=False):
     """Behavioral configuration applied to a :class:`BaseDiscretizer`.
+
+    A typed dictionary: pass a plain ``dict`` or call the class, both give the same
+    value and every key is optional (unset keys take their default)::
+
+        BinaryCarver(features, config={"n_jobs": 4, "min_freq_alpha": 0.01})
+        BinaryCarver(features, config=ProcessingConfig(n_jobs=4, min_freq_alpha=0.01))
+
+    Fitted objects store the resolved configuration, every key set, and read it
+    as ``carver.config["n_jobs"]``. Unknown keys raise a ``TypeError``.
 
     Carries cross-cutting toggles that propagate unchanged to sub-discretizers.
     Pure domain values (``min_freq``, ``combinations`` …) remain explicit
@@ -201,7 +206,7 @@ class BaseDiscretizer(ABC, BaseEstimator, TransformerMixin):
 
         min_freq : float
             Minimum frequency per modality. Tested via a Wilson upper bound at
-            significance :attr:`ProcessingConfig.min_freq_alpha` (see
+            significance ``config["min_freq_alpha"]`` (see
             :ref:`MinFreqViability`).
 
             * Features need at least one modality with frequency significantly

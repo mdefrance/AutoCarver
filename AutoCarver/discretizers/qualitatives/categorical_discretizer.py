@@ -86,7 +86,7 @@ class CategoricalDiscretizer(BaseDiscretizer):
         ``feature.default``.
 
         A modality is grouped when the Wilson upper bound of its observed
-        proportion (at significance level ``config.min_freq_alpha``) is below
+        proportion (at significance level ``config["min_freq_alpha"]``) is below
         ``min_freq`` — i.e. its frequency is significantly below the target.
         Callers that want a "tolerant" half-of-min_freq behaviour (e.g. the
         carvers) are responsible for halving ``min_freq`` before instantiating
@@ -138,7 +138,7 @@ class CategoricalDiscretizer(BaseDiscretizer):
         ordered instead by correspondence-analysis first-axis score (the
         chi²-optimal 1-D embedding) — see :func:`series_ca_order`. Binary
         (0/1) and ordinal (integer-level) targets keep the mean-target-rate order,
-        over ``config.y_level_scores`` when a per-level scale was resolved (e.g.
+        over ``config["y_level_scores"]`` when a per-level scale was resolved (e.g.
         train ridits from :class:`~AutoCarver.carvers.ordinal_carver.OrdinalCarver`).
         """
         # scoring y levels when a scale was resolved (mapped y is numeric → mean branch)
