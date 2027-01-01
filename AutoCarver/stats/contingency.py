@@ -7,7 +7,7 @@ import pandas as pd
 def crosstab(x: pd.Series, y: pd.Series) -> pd.DataFrame:
     """Counts of each value of ``x`` (rows) for each value of ``y`` (columns), missing values being left out.
 
-    Same result as :func:`pandas.crosstab`, about ten times faster on the small tables built for each feature.
+    Same result as :func:`pandas.crosstab`, several times faster on the small tables built for each feature.
     """
     if not x.index.equals(y.index):
         return pd.crosstab(x, y)
