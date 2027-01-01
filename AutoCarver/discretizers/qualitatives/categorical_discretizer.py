@@ -4,6 +4,7 @@ for a binary classification model.
 
 from typing import Self
 
+import numpy as np
 import pandas as pd
 
 from AutoCarver.discretizers.utils.base_discretizer import BaseDiscretizer, ProcessingConfig, Sample
@@ -98,14 +99,16 @@ class CategoricalDiscretizer(BaseDiscretizer):
         alpha = self.config["min_freq_alpha"]
 
         # checking for rare values (CI-based: significantly below min_freq)
+        counts = frequencies[feature.version]
+        is_rare = is_significantly_below(np.array(list(counts.values()), dtype=float), nobs, self.min_freq, alpha)
         values_to_group = [
             value
-            for value, count in frequencies[feature.version].items()
-            if is_significantly_below(count, nobs, self.min_freq, alpha) and value != feature.nan and pd.notna(value)
+            for value, rare in zip(counts, is_rare)  # type: ignore
+            if rare and value != feature.nan and pd.notna(value)
         ]
 
         # checking for completly missing values (no frequency observed in X)
-        missing_values = [value for value in feature.values if value not in frequencies[feature.version]]
+        missing_values = [value for value in feature.values if value not in counts]
         if len(missing_values) > 0:
             raise ValueError(f"[{self.__name__}] Unexpected values {missing_values} for {feature}.")
 
@@ -202,4 +205,5 @@ def series_value_counts(x: pd.Series, dropna: bool = False) -> dict:
     values = x.value_counts(dropna=dropna, normalize=False)
 
     # pandas 3.0 returns float nan as key; normalize to None for consistency
-    return {(None if pd.isna(k) else k): v for k, v in values.to_dict().items()}
+    missing = values.index.isna()
+    return {(None if is_missing else k): v for (k, v), is_missing in zip(values.to_dict().items(), missing)}

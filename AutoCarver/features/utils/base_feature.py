@@ -479,7 +479,7 @@ class BaseFeature(ABC):
         if self.is_fitted:
             raise RuntimeError(f"[{self}] Already been fitted!")
 
-        if any(X[self.name].isna()):
+        if X[self.name].isna().any():
             self.has_nan = True
 
         self.is_fitted = True
