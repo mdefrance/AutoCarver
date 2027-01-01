@@ -7,7 +7,6 @@ remains. The result is a single output column (the finest one) where all modalit
 sufficient number of observations — improving downstream model robustness.
 """
 
-from dataclasses import replace
 from typing import Self
 from warnings import warn
 
@@ -53,7 +52,7 @@ class NestedDiscretizer(BaseDiscretizer):
         # nested discretization never drops nans (handled by the fillna/unfillna machinery)
         if config is None:
             config = ProcessingConfig()
-        config = replace(config, dropna=False)
+        config = {**config, "dropna": False}
 
         super().__init__(nesteds, min_freq=min_freq, config=config)
 
@@ -79,7 +78,7 @@ class NestedDiscretizer(BaseDiscretizer):
             )
 
         # converting non-str output columns
-        sample.X = ensure_qualitative_dtypes(self.features, sample.X, config=self.config)
+        sample.X = ensure_qualitative_dtypes(self.features, sample.X, config={**self.config})
 
         # converting non-str parent columns (they are not Features themselves)
         sample.X = self._ensure_parent_dtypes(sample.X)
@@ -97,7 +96,7 @@ class NestedDiscretizer(BaseDiscretizer):
         parent_columns = self._parent_columns
         if len(parent_columns) > 0:
             parent_features = Features(categoricals=parent_columns)
-            X = ensure_qualitative_dtypes(parent_features, X, config=self.config)
+            X = ensure_qualitative_dtypes(parent_features, X, config={**self.config})
         return X
 
     @extend_docstring(BaseDiscretizer.fit)

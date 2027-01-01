@@ -7,7 +7,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from functools import partial
 from multiprocessing import Pool
 from pathlib import Path
@@ -32,7 +32,7 @@ from AutoCarver.combinations import (
     TschuprowtMulticlassCombinations,
 )
 from AutoCarver.discretizers import BaseDiscretizer, Discretizer, Sample
-from AutoCarver.discretizers.utils.base_discretizer import ProcessingConfig
+from AutoCarver.discretizers.utils.base_discretizer import ProcessingConfig, ResolvedProcessingConfig
 from AutoCarver.features import BaseFeature, Features, get_versions
 from AutoCarver.features.features import per_modality_columns
 from AutoCarver.features.qualitatives import CategoricalFeature, NestedFeature, OrdinalFeature
@@ -600,7 +600,7 @@ class BaseCarver(BaseDiscretizer, ABC):
 
         n_chunks = min(self.config["n_jobs"], len(feature_list))
         chunks = [feature_list[i::n_chunks] for i in range(n_chunks)]
-        chunk_config = replace(self.config, n_jobs=1, copy=True)
+        chunk_config: ProcessingConfig = {**self.config, "n_jobs": 1, "copy": True}
         payloads = [(chunk, X[get_versions(chunk)], chunk_config) for chunk in chunks]
 
         with Pool(processes=n_chunks) as pool:
@@ -868,7 +868,7 @@ class BaseCarver(BaseDiscretizer, ABC):
             n_jobs=config_data.get("n_jobs", 1),
             copy=config_data.get("copy", True),
             rescue_rare=config_data.get("rescue_rare"),  # None → carver default
-            min_freq_alpha=config_data.get("min_freq_alpha", ProcessingConfig.min_freq_alpha),
+            min_freq_alpha=config_data.get("min_freq_alpha", 0.05),
             dp_escalate=config_data.get("dp_escalate", False),
             y_level_scores=(
                 None if config_data.get("y_level_scores") is None else dict(map(tuple, config_data["y_level_scores"]))
@@ -995,7 +995,7 @@ def discretize(
     features: Features,
     samples: Samples,
     discretizer_min_freq: float,
-    config: ProcessingConfig,
+    config: ResolvedProcessingConfig,
 ) -> Samples:
     """Discretizes X and X_dev according to the frequency of each feature's modalities.
 
@@ -1007,7 +1007,7 @@ def discretize(
 
     # always copying, to keep discretization from start to finish; workers run fully serial
     # (n_jobs=1) so they never spawn nested pools.
-    chunk_config = replace(config, dropna=False, copy=True, ordinal_encoding=False, n_jobs=1)
+    chunk_config: ProcessingConfig = {**config, "dropna": False, "copy": True, "ordinal_encoding": False, "n_jobs": 1}
 
     feature_list = list(features)
     if config["n_jobs"] <= 1 or len(feature_list) <= 1 or not _discretizable_in_chunks(features):

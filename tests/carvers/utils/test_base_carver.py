@@ -10,7 +10,7 @@ from AutoCarver.combinations import (
     KruskalCombinations,
     TschuprowtCombinations,
 )
-from AutoCarver.discretizers.utils.base_discretizer import ProcessingConfig, Sample
+from AutoCarver.discretizers.utils.base_discretizer import ProcessingConfig, Sample, resolve_processing_config
 from AutoCarver.features import Features
 from AutoCarver.utils.dependencies import has_idisplay
 
@@ -162,11 +162,15 @@ def test_prepare_samples(features, evaluator, samples):
         assert feature.dropna is True
 
 
+# what a carver stores and hands to discretize: every key resolved, carver context defaults
+CARVER_CONFIG = resolve_processing_config(None, dropna=True, ordinal_encoding=True, rescue_rare=True)
+
+
 def test_discretize_train(features, samples):
     """Test discretize function for train samples."""
     discretizer_min_freq = 0.1
     samples.dev = Sample(X=None)
-    samples = discretize(features, samples, discretizer_min_freq, ProcessingConfig())
+    samples = discretize(features, samples, discretizer_min_freq, CARVER_CONFIG)
     assert samples.train.has_X
     assert not samples.dev.has_X
 
@@ -174,6 +178,6 @@ def test_discretize_train(features, samples):
 def test_discretize_dev(features, samples):
     """Test discretize function for dev samples."""
     discretizer_min_freq = 0.1
-    samples = discretize(features, samples, discretizer_min_freq, ProcessingConfig())
+    samples = discretize(features, samples, discretizer_min_freq, CARVER_CONFIG)
     assert samples.train.has_X
     assert samples.dev.has_X

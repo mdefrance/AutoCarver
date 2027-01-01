@@ -2,7 +2,6 @@
 for a binary classification model.
 """
 
-from dataclasses import replace
 from typing import Self
 
 import pandas as pd
@@ -50,7 +49,7 @@ class QuantitativeDiscretizer(BaseDiscretizer):
         sample = super()._prepare_sample(sample)
 
         # converting datetime features into numeric (seconds since reference_date)
-        sample.X = ensure_datetime_dtypes(self.features, sample.X, config=self.config)
+        sample.X = ensure_datetime_dtypes(self.features, sample.X, config={**self.config})
 
         # checking for quantitative columns
         check_quantitative_dtypes(sample.X, self.features.versions, self.__name__)
@@ -86,7 +85,7 @@ class QuantitativeDiscretizer(BaseDiscretizer):
         continuous_discretizer = ContinuousDiscretizer(
             quantitatives=self.features.quantitatives,
             min_freq=self.min_freq,
-            config=replace(self.config, copy=True),
+            config={**self.config, "copy": True},
         )
 
         return continuous_discretizer.fit_transform(X, y)
