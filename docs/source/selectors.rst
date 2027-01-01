@@ -74,17 +74,18 @@ left unset falls back to the task-appropriate default for that type.
 .. code-block:: python
 
     from AutoCarver.selectors import (
-        ClassificationSelector, SelectionConfig,
+        ClassificationSelector,
         TschuprowtMeasure, KruskalEtaSquaredMeasure, CramervFilter, SpearmanFilter,
     )
 
-    config = SelectionConfig(
-        qualitative_measures=[TschuprowtMeasure(threshold=0.001)],
-        quantitative_measures=[KruskalEtaSquaredMeasure(threshold=0.01)],  # effect size in [0, 1]
-        qualitative_filters=[CramervFilter(threshold=0.7)],
-        quantitative_filters=[SpearmanFilter(threshold=0.9)],
-        verbose=True,  # prints how many features were kept, per type
-    )
+    # a SelectionConfig is a typed dictionary: leave out any key to keep its default
+    config = {
+        "qualitative_measures": [TschuprowtMeasure(threshold=0.001)],
+        "quantitative_measures": [KruskalEtaSquaredMeasure(threshold=0.01)],  # effect size in [0, 1]
+        "qualitative_filters": [CramervFilter(threshold=0.7)],
+        "quantitative_filters": [SpearmanFilter(threshold=0.9)],
+        "verbose": True,  # prints how many features were kept, per type
+    }
     selector = ClassificationSelector(features, n_best_features=50, config=config)
 
 .. autoclass:: AutoCarver.selectors.SelectionConfig
