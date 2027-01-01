@@ -6,7 +6,9 @@ Selectors
 **AutoCarver** implements **Selectors**, they provide the following, association-centric, Data Selection steps: 
 
    1. Measuring association with a target and ranking features accordingly.
-   2. Filtering out features too associated to a better ranked feature.
+   2. Filtering out features too associated to a better ranked feature. By default only
+      near-duplicates are dropped (``TschuprowtFilter(0.9)``, ``SpearmanFilter(0.95)``);
+      pass lower thresholds to filter more.
 
 It allows one to select features:
 
@@ -546,7 +548,7 @@ where:
 
 .. note::
 
-    * :class:`SpearmanFilter` is the default filter used for inter-:class:`QuantitativeFeature` association measure.
+    * ``SpearmanFilter(0.95)`` is the default filter used for inter-:class:`QuantitativeFeature` association measure: it drops near-duplicates only (an identical or rescaled copy of a better-ranked feature). The class default ``threshold=1.0`` drops nothing.
 
 
 
@@ -595,7 +597,7 @@ non-missing pair count and no ``tol`` quantisation.
 
 .. note::
 
-    * :class:`TschuprowtFilter` is the default filter used for inter-:class:`QualitativeFeature` association measure.
+    * ``TschuprowtFilter(0.9)`` is the default filter used for inter-:class:`QualitativeFeature` association measure: it drops near-duplicates only (an identical copy of a better-ranked feature, or the same feature at a coarser binning). The class default ``threshold=1.0`` drops nothing.
 
 .. _DefaultChecks:
 
