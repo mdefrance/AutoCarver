@@ -1510,6 +1510,39 @@ def test_binary_carver_unknown_ordinal_values_raises(
         auto_carver.fit_transform(x_train_wrong_2, x_train_wrong_2["binary_target"])
 
 
+def _rare_but_predictive(scale: int) -> tuple[pd.DataFrame, pd.Series]:
+    """A (46%, rate 0.2), B (46%, rate 0.5) and a rare, strongly predictive r (8%, rate 0.9)."""
+    spec = {"A": (92 * scale, 0.2), "B": (92 * scale, 0.5), "r": (16 * scale, 0.9)}
+    feature, y = [], []
+    for label, (n_rows, rate) in spec.items():
+        n_pos = round(n_rows * rate)
+        feature += [label] * n_rows
+        y += [1] * n_pos + [0] * (n_rows - n_pos)
+    return pd.DataFrame({"feature": feature}), pd.Series(y)
+
+
+def test_binary_carver_wilson_gating_keeps_rare_bin_on_small_sample():
+    """End-to-end Wilson gating of min_freq: r is at 8% < min_freq=10% in both samples.
+
+    At n=200 it is not significantly below the floor (Wilson upper ≈ 0.126), so it keeps its own
+    bucket; at n=20,000 it is (Wilson upper ≈ 0.084), so it is merged. Cramér's V never prefers
+    fewer groups, so only the viability gate can decide here.
+    """
+    for scale, expected in (
+        (1, {"A": ["A"], "B": ["B"], "r": ["r"]}),
+        (100, {"A": ["A"], "B": ["r", "B"]}),
+    ):
+        X, y = _rare_but_predictive(scale)
+        carver = BinaryCarver(
+            min_freq=0.1,
+            max_n_mod=5,
+            features=Features(categoricals=["feature"]),
+            combination_evaluator=CramervCombinations(),
+        )
+        carver.fit(X, y, X_dev=X, y_dev=y)
+        assert carver.features("feature").content == expected, len(X)
+
+
 @fixture(params=[False, True])
 def verbose(request: FixtureRequest) -> bool:
     return request.param
