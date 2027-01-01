@@ -45,7 +45,7 @@ class QuantitativeDiscretizer(BaseDiscretizer):
         sample = super()._prepare_sample(sample)
 
         # converting datetime features into numeric (seconds since reference_date)
-        sample.X = ensure_datetime_dtypes(self.features, sample.X, config={**self.config})
+        sample.X = ensure_datetime_dtypes(self.features, sample.X, config=self.config)
 
         # checking for quantitative columns
         check_quantitative_dtypes(sample.X, self.features.versions, self.__name__)

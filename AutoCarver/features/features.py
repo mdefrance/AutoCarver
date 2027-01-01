@@ -23,7 +23,7 @@ from AutoCarver.features.quantitatives import (
 from AutoCarver.features.quantitatives.datetime_feature import Resolution
 from AutoCarver.features.utils.base_feature import BaseFeature
 from AutoCarver.features.utils.grouped_list import GroupedList
-from AutoCarver.utils import check_config_keys
+from AutoCarver.utils import fill_config
 
 # Generic over BaseFeature subclasses — lets helpers below preserve the
 # concrete type of feature lists (e.g. list[CategoricalFeature] in → out).
@@ -99,6 +99,18 @@ class FeaturesConfig(TypedDict, total=False):
     has_default: bool
     dropna: bool
     datetime_resolution: Resolution | None
+
+
+_DEFAULT_CONFIG: FeaturesConfig = {
+    "nan": None,
+    "default": None,
+    "ordinal_encoding": False,
+    "is_fitted": False,
+    "has_nan": False,
+    "has_default": False,
+    "dropna": False,
+    "datetime_resolution": None,
+}
 
 
 def infer_feature_kind(dtype) -> str | None:
@@ -361,8 +373,8 @@ class Features:
     def _build(self, features: list[BaseFeature], config: FeaturesConfig | None) -> None:
         """Shared construction body: apply config and group by type."""
 
-        if config is not None:
-            apply_collection_state(features, config)
+        config = fill_config(config, _DEFAULT_CONFIG)
+        apply_collection_state(features, config)
 
         self._categoricals = get_categorical_features(features)
         self._ordinals = get_ordinal_features(features)
@@ -387,7 +399,7 @@ class Features:
         # the collection value back onto every feature, silently dropping a restored encoding.
         self._dropna = bool(features) and all(feature.dropna for feature in features)
         self._ordinal_encoding = bool(features) and all(feature.ordinal_encoding for feature in features)
-        self.is_fitted = config.get("is_fitted", False) if config is not None else False
+        self.is_fitted = config["is_fitted"]
 
     def __repr__(self) -> str:
         """Returns names of all features"""
@@ -897,9 +909,7 @@ def apply_collection_state(features: list[BaseFeature], config: FeaturesConfig) 
     # is restored True from JSON while the config's "is_fitted" is False).
     # The bool sets bypass property setters because features have no values yet at
     # construction time (the dropna/ordinal_encoding setters would otherwise raise).
-    check_config_keys(config, FeaturesConfig, "FeaturesConfig")
-    nan, default = config.get("nan"), config.get("default")
-    datetime_resolution = config.get("datetime_resolution")
+    nan, default, datetime_resolution = config["nan"], config["default"], config["datetime_resolution"]
     for feature in features:
         if nan is not None:
             feature.nan = nan
@@ -907,19 +917,19 @@ def apply_collection_state(features: list[BaseFeature], config: FeaturesConfig) 
         if default is not None:
             feature.default = default
 
-        if config.get("ordinal_encoding", False):
+        if config["ordinal_encoding"]:
             feature._ordinal_encoding = True
 
-        if config.get("dropna", False):
+        if config["dropna"]:
             feature._dropna = True
 
-        if config.get("has_nan", False):
+        if config["has_nan"]:
             feature.has_nan = True
 
-        if config.get("has_default", False):
+        if config["has_default"]:
             feature._has_default = True
 
-        if config.get("is_fitted", False):
+        if config["is_fitted"]:
             feature.is_fitted = True
 
         if datetime_resolution is not None and isinstance(feature, DatetimeFeature):

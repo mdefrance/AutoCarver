@@ -59,7 +59,7 @@ class QualitativeDiscretizer(BaseDiscretizer):
             )
 
         # converting non-str columns
-        sample.X = ensure_qualitative_dtypes(self.features, sample.X, config={**self.config})
+        sample.X = ensure_qualitative_dtypes(self.features, sample.X, config=self.config)
 
         return sample
 
