@@ -7,15 +7,13 @@ multiclass combination evaluators, and the qualitative selector kernels.
 import math
 
 import numpy as np
-import pandas as pd
 
 
 def pearson_chi2(observed: np.ndarray, *, guard_zero_expected: bool = False) -> float:
     """Pearson :math:`\\chi^2` of a ``(B, C)`` observed contingency table.
 
-    Replicates :func:`scipy.stats.chi2_contingency` defaults: expected
-    frequencies via the outer product of marginals divided by N, with Yates
-    correction iff the table is exactly 2x2 (matches scipy's own threshold).
+    Replicates :func:`scipy.stats.chi2_contingency` with ``correction=False``:
+    expected frequencies via the outer product of marginals divided by N.
 
     .. math::
 
@@ -23,9 +21,11 @@ def pearson_chi2(observed: np.ndarray, *, guard_zero_expected: bool = False) -> 
         E_{ij} = \\frac{n_{i.}\\, n_{.j}}{n}
 
     where :math:`n_{i.}` and :math:`n_{.j}` are the row and column marginals
-    and :math:`n` the grand total. When the table is exactly :math:`2 \\times 2`,
-    Yates' continuity correction shrinks :math:`|O_{ij} - E_{ij}|` by :math:`0.5`
-    before squaring (matches scipy's own threshold for applying it).
+    and :math:`n` the grand total. No Yates continuity correction, not even on
+    :math:`2 \\times 2` tables: this chi² feeds Cramér's V and Tschuprow's T,
+    which are defined on the uncorrected statistic (a corrected one understates
+    :math:`\\phi` on small samples). Yates only belongs where a p-value is read
+    (:func:`AutoCarver.stability.metrics.chi2_homogeneity`).
 
     ``guard_zero_expected`` replaces the ``0/0`` of an all-zero row or column with
     ``0`` instead of ``nan``. The selector kernels need it (they build tables by
@@ -39,12 +39,6 @@ def pearson_chi2(observed: np.ndarray, *, guard_zero_expected: bool = False) -> 
     expected = np.outer(R, C) / N
 
     obs = observed
-    if obs.shape == (2, 2):
-        diff = expected - obs
-        direction = np.sign(diff)
-        magnitude = np.minimum(0.5, np.abs(diff))
-        obs = obs + magnitude * direction
-
     if guard_zero_expected:
         with np.errstate(divide="ignore", invalid="ignore"):
             contrib = np.where(expected > 0, (obs - expected) ** 2 / expected, 0.0)
@@ -109,47 +103,29 @@ def _bias_corrected_v_t(chi2: float, n_obs: float, n_rows: float, n_cols: float)
 
 
 def cramerv_tschuprowt(chi2: float, n_obs: float, n_rows: int, n_cols: int, tol: float) -> tuple[float, float]:
-    """Cramér's V and Tschuprow's T from a chi² computed on an ``(n_rows, n_cols)`` table.
+    """Bias-corrected Cramér's V and Tschuprow's T from a chi² on an ``(n_rows, n_cols)`` table.
 
     .. math::
 
-        V = \\sqrt{\\frac{\\chi^2}{N (\\min(B, K) - 1)}}, \\qquad
-        T = \\sqrt{\\frac{\\chi^2}{N \\sqrt{(B-1)(K-1)}}}
+        \\tilde V = \\sqrt{\\frac{\\tilde\\phi^2_+}{\\min(\\tilde B, \\tilde K) - 1}}, \\qquad
+        \\tilde T = \\sqrt{\\frac{\\tilde\\phi^2_+}{\\sqrt{(\\tilde B-1)(\\tilde K-1)}}}
 
-    with :math:`B` = ``n_rows``, :math:`K` = ``n_cols``, :math:`N` = ``n_obs``.
-    Both are ``NaN`` when their denominator vanishes (mirrors the
-    binary/ordinal ``None``-on-degenerate convention).
+    with :math:`B` = ``n_rows``, :math:`K` = ``n_cols``, :math:`N` = ``n_obs`` and
+    the Bergsma (2013) correction of :func:`bergsma_phi2`. Both are ``NaN`` when
+    their denominator vanishes (mirrors the binary/ordinal ``None``-on-degenerate
+    convention), and both are quantised to ``tol``.
 
-    For ``n_cols == 2``, ``T`` is instead derived from the (already rounded)
-    ``V`` via :math:`T = V / \\sqrt[4]{B - 1}` — the exact expression the binary
-    combination evaluator's closed form uses. Both formulas are mathematically
-    identical at ``K=2``, but only computing it this way guarantees the binary
-    and multiclass evaluators agree bit-for-bit (independent ``sqrt``/``pow``
-    sequences are not guaranteed to round identically) — pinned by the K=2
-    parity test.
+    Every combination evaluator (binary one-shot, binary DP, closed form,
+    multiclass) converts chi² through this one function, so they agree
+    bit-for-bit by construction. For a fixed number of groups and ``N`` the
+    correction is monotone in chi², so the chi²-maximising DP search is
+    unchanged; only candidates with different group counts are re-weighed.
     """
-    v_denom = min(n_rows, n_cols) - 1
-    if v_denom > 0 and n_obs > 0:
-        cramerv = math.sqrt(chi2 / (n_obs * v_denom))
+    cramerv, tschuprowt = _bias_corrected_v_t(chi2, n_obs, n_rows, n_cols)
+    if not math.isnan(cramerv):
         cramerv = round(cramerv / tol) * tol
-    else:
-        cramerv = float("nan")
-
-    if n_cols == 2:
-        if n_rows > 1:
-            tschuprowt = cramerv / math.sqrt(math.sqrt(n_rows - 1))
-            if pd.notna(tschuprowt):
-                tschuprowt = round(tschuprowt / tol) * tol
-        else:
-            tschuprowt = cramerv
-    else:
-        t_denom = math.sqrt((n_rows - 1) * (n_cols - 1)) if n_rows > 1 else 0.0
-        if t_denom > 0 and n_obs > 0:
-            tschuprowt = math.sqrt(chi2 / (n_obs * t_denom))
-            tschuprowt = round(tschuprowt / tol) * tol
-        else:
-            tschuprowt = float("nan")
-
+    if not math.isnan(tschuprowt):
+        tschuprowt = round(tschuprowt / tol) * tol
     return cramerv, tschuprowt
 
 
