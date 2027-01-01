@@ -15,7 +15,7 @@ from sklearn.base import BaseEstimator, TransformerMixin
 from sklearn.utils.validation import check_is_fitted
 
 from AutoCarver.features import BaseFeature, Features, NestedFeature
-from AutoCarver.utils import check_config_keys, extend_docstring
+from AutoCarver.utils import extend_docstring, fill_config
 
 
 class ProcessingConfig(TypedDict, total=False):
@@ -43,13 +43,10 @@ class ProcessingConfig(TypedDict, total=False):
     on hundreds-to-thousands of features (pool startup + pickle overhead
     dominate below that).
 
-    ``ordinal_encoding`` and ``dropna`` default to ``None`` meaning *use the
-    context default*: discretizers leave them ``False``, carvers turn them
-    ``True`` (group ``nan``, ordinal-encode for downstream sklearn estimators).
-    They are resolved to a concrete ``bool`` in :meth:`BaseDiscretizer.__init__`.
-    Leaving them ``None`` is what lets a partial config (e.g.
-    ``ProcessingConfig(verbose=True)``) toggle one field without silently
-    flipping the carver-friendly defaults — set them explicitly to override.
+    ``ordinal_encoding`` and ``dropna`` default to ``False`` in discretizers and to
+    ``True`` in carvers (group ``nan``, ordinal-encode for downstream sklearn
+    estimators). Leave them out to keep that default: a partial config (e.g.
+    ``{"verbose": True}``) changes only the keys it holds.
 
     ``y_level_scores`` is a ``{target level: score}`` scale the qualitative
     pre-sort maps ``y`` through before computing per-modality target means
@@ -74,20 +71,6 @@ class ProcessingConfig(TypedDict, total=False):
     """
 
     copy: bool
-    ordinal_encoding: bool | None
-    dropna: bool | None
-    verbose: bool
-    n_jobs: int
-    min_freq_alpha: float
-    y_level_scores: dict | None
-    rescue_rare: bool | None
-    dp_escalate: bool
-
-
-class ResolvedProcessingConfig(TypedDict):
-    """A :class:`ProcessingConfig` with every key set, as stored by discretizers and carvers."""
-
-    copy: bool
     ordinal_encoding: bool
     dropna: bool
     verbose: bool
@@ -98,37 +81,17 @@ class ResolvedProcessingConfig(TypedDict):
     dp_escalate: bool
 
 
-def resolve_processing_config(
-    config: ProcessingConfig | None, *, dropna: bool, ordinal_encoding: bool, rescue_rare: bool
-) -> ResolvedProcessingConfig:
-    """Fills every unset key of ``config`` with its default.
-
-    ``dropna``, ``ordinal_encoding`` and ``rescue_rare`` are the context defaults used
-    when the key is missing or ``None`` (discretizers pass ``False``, carvers ``True``).
-
-    Raises
-    ------
-    TypeError
-        When ``config`` holds a key :class:`ProcessingConfig` does not define.
-    """
-    config = ProcessingConfig() if config is None else config
-    check_config_keys(config, ProcessingConfig, "ProcessingConfig")
-    given_dropna, given_encoding, given_rescue = (
-        config.get("dropna"),
-        config.get("ordinal_encoding"),
-        config.get("rescue_rare"),
-    )
-    return ResolvedProcessingConfig(
-        copy=config.get("copy", True),
-        ordinal_encoding=ordinal_encoding if given_encoding is None else given_encoding,
-        dropna=dropna if given_dropna is None else given_dropna,
-        verbose=config.get("verbose", False),
-        n_jobs=config.get("n_jobs", 1),
-        min_freq_alpha=config.get("min_freq_alpha", 0.05),
-        y_level_scores=config.get("y_level_scores"),
-        rescue_rare=rescue_rare if given_rescue is None else given_rescue,
-        dp_escalate=config.get("dp_escalate", False),
-    )
+_DEFAULT_CONFIG: ProcessingConfig = {
+    "copy": True,
+    "ordinal_encoding": False,
+    "dropna": False,
+    "verbose": False,
+    "n_jobs": 1,
+    "min_freq_alpha": 0.05,
+    "y_level_scores": None,
+    "rescue_rare": False,
+    "dp_escalate": False,
+}
 
 
 # Backward-compatible alias: this config was historically named ``DiscretizerConfig`` but is
@@ -219,11 +182,8 @@ class BaseDiscretizer(ABC, BaseEstimator, TransformerMixin):
 
     __name__ = "BaseDiscretizer"
 
-    # context defaults for the ``None`` (unset) toggles of ProcessingConfig;
-    # BaseCarver overrides both to True.
-    _default_dropna: bool = False
-    _default_ordinal_encoding: bool = False
-    _default_rescue_rare: bool = False
+    # values of the options left out of ``config``; BaseCarver overrides some
+    _default_config: ProcessingConfig = _DEFAULT_CONFIG
 
     def __init__(
         self,
@@ -268,16 +228,8 @@ class BaseDiscretizer(ABC, BaseEstimator, TransformerMixin):
             self.features = Features.from_list(features)
 
         # whether the user set rescue_rare themselves (the default-on carver case must not warn)
-        self._rescue_rare_is_explicit = config is not None and config.get("rescue_rare") is not None
-        # resolve context-dependent toggles: ``None`` means "use the context
-        # default" (False here, overridden to True by BaseCarver) so a partial
-        # config doesn't silently flip the unset fields.
-        self.config: ResolvedProcessingConfig = resolve_processing_config(
-            config,
-            dropna=self._default_dropna,
-            ordinal_encoding=self._default_ordinal_encoding,
-            rescue_rare=self._default_rescue_rare,
-        )
+        self._rescue_rare_is_explicit = config is not None and "rescue_rare" in config
+        self.config: ProcessingConfig = fill_config(config, self._default_config)
         self._min_freq = min_freq
 
         # set by subclasses; serialized for round-trip but not used by BaseDiscretizer itself

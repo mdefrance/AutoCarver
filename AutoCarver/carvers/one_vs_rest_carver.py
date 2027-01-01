@@ -142,7 +142,7 @@ class OneVsRestCarver(BinaryCarver):
         # then mark fitted. Preserve combination_evaluator (BaseDiscretizer.__init__
         # resets self.combinations to None).
         combination_evaluator = self.combination_evaluator
-        BaseDiscretizer.__init__(self, features=self.features, min_freq=self.min_freq, config={**self.config})
+        BaseDiscretizer.__init__(self, features=self.features, min_freq=self.min_freq, config=self.config)
         self.combination_evaluator = combination_evaluator
         self.combinations = combination_evaluator
 
