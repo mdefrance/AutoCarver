@@ -58,6 +58,8 @@ object stores the resolved configuration, every key set:
     ``ProcessingConfig``, ``SelectionConfig`` and ``FeaturesConfig`` were dataclasses.
     Calling them still works, but a stored configuration is now read as
     ``carver.config["n_jobs"]`` instead of ``carver.config.n_jobs``.
+    To keep the default of ``dropna``, ``ordinal_encoding`` or ``rescue_rare``, leave the
+    key out: ``None`` no longer stands for it.
 
 .. autoclass:: AutoCarver.discretizers.ProcessingConfig
 
