@@ -79,7 +79,10 @@ class DatetimeFeature(QuantitativeFeature):
 
         Both sides are cast to ``resolution`` before subtracting (see the class docstring).
         """
-        dates = pd.to_datetime(series, errors="coerce")
+        # pandas would go through many values one by one even when there is nothing to parse
+        dates = series
+        if not pd.api.types.is_datetime64_any_dtype(series):
+            dates = pd.to_datetime(series, errors="coerce")
         if reference is None:
             ref = pd.to_datetime(self.reference_date)
         else:

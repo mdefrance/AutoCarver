@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from pandas.api.types import is_numeric_dtype
-from pytest import FixtureRequest, fixture, raises
+from pytest import FixtureRequest, fixture, mark, raises
 from sklearn.exceptions import NotFittedError
 
 from AutoCarver.discretizers.utils.base_discretizer import (
@@ -959,3 +959,72 @@ def test_iter(sample_data):
 
 def test_keys(sample_data):
     assert sample_data.keys() == ["X", "y"]
+
+
+def _fitted(feature, values: GroupedList, *, has_nan: bool, dropna: bool, ordinal_encoding: bool) -> BaseDiscretizer:
+    """Discretizer of a feature with the given groups"""
+    feature.update(values, replace=True)
+    feature.has_nan, feature.is_fitted = has_nan, True
+    feature.dropna = dropna
+    config = ProcessingConfig(ordinal_encoding=ordinal_encoding, dropna=dropna)
+    return BaseDiscretizer(Features.from_list([feature]), config=config).fit()
+
+
+@mark.parametrize("n_thresholds", [1, 4, 16, 17, 40])
+@mark.parametrize("dtype", ["float64", "float32", "int64", "object", "Float64"])
+def test_transform_quantitative_matches_thresholds(n_thresholds: int, dtype: str) -> None:
+    """Each value gets the label of the first threshold that is not below it, however many thresholds there are"""
+    thresholds = [*range(n_thresholds - 1), np.inf]
+    discretizer = _fitted(
+        QuantitativeFeature("x"), GroupedList(thresholds), has_nan=False, dropna=False, ordinal_encoding=True
+    )
+    values = np.arange(-2, n_thresholds + 2, 1 if dtype == "int64" else 0.5)
+
+    found = discretizer.transform(pd.DataFrame({"x": pd.Series(values).astype(dtype)}))["x"]
+
+    expected = [next(i for i, threshold in enumerate(thresholds) if value <= threshold) for value in values]
+    assert found.tolist() == expected
+    assert found.dtype == "int64"
+
+
+@mark.parametrize("dropna", [True, False])
+def test_transform_quantitative_missing_values(dropna: bool) -> None:
+    """Missing values get their own label when grouped, and stay missing otherwise, even when there is nothing else"""
+    values = GroupedList([1.0, np.inf])
+    discretizer = _fitted(QuantitativeFeature("x"), values, has_nan=True, dropna=dropna, ordinal_encoding=True)
+
+    some = discretizer.transform(pd.DataFrame({"x": [0.0, np.nan, 2.0]}))["x"]
+    only = discretizer.transform(pd.DataFrame({"x": [np.nan, np.nan]}))["x"]
+
+    if dropna:
+        assert some.tolist() == [0, 2, 1] and only.tolist() == [2, 2]
+        assert some.dtype == only.dtype == "int64"
+    else:
+        assert some.isna().tolist() == [False, True, False] and only.isna().all()
+        assert some.dtype == only.dtype == "float64"
+
+
+@mark.parametrize("missing", [None, np.nan])
+def test_transform_qualitative_keeps_missing_values_and_index(missing: float | None) -> None:
+    """Rows follow their own value, whatever the index, and the input is left alone"""
+    values = GroupedList({"A": ["a", "x"], "B": ["b"]})
+    discretizer = _fitted(CategoricalFeature("x"), values, has_nan=True, dropna=False, ordinal_encoding=False)
+    X = pd.DataFrame({"x": pd.Series(["b", missing, "x", "a", "b"], dtype=object, index=[3, 3, 0, 9, 1])})
+    given = X.copy()
+
+    found = discretizer.transform(X)["x"]
+
+    label = discretizer.features[0].label_per_value
+    assert found.isna().tolist() == [False, True, False, False, False]
+    assert found.dtype != object or found.iloc[1] is missing
+    assert found.dropna().tolist() == [label["b"], label["x"], label["a"], label["b"]]
+    assert found.index.tolist() == [3, 3, 0, 9, 1]
+    pd.testing.assert_frame_equal(X, given)
+
+
+def test_transform_empty_sample() -> None:
+    """No row in, no row out"""
+    for feature, values in ((CategoricalFeature("x"), ["a", "b"]), (QuantitativeFeature("x"), [1.0, np.inf])):
+        discretizer = _fitted(feature, GroupedList(values), has_nan=False, dropna=False, ordinal_encoding=True)
+        X = pd.DataFrame({"x": pd.Series([], dtype=object if feature.is_qualitative else float)})
+        assert discretizer.transform(X).shape == (0, 1)

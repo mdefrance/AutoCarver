@@ -484,7 +484,7 @@ class BaseFeature(ABC):
 
         self.is_fitted = True
 
-    def check_values(self, X: pd.DataFrame) -> None:
+    def check_values(self, X: pd.DataFrame | dict[str, pd.Series]) -> None:
         """Checks for unexpected values in DataFrame."""
 
         # features that already account for nans can't have "unexpected" ones — short-circuit before
@@ -495,7 +495,8 @@ class BaseFeature(ABC):
         # vectorized ``.any()`` (C-level, short-circuits) instead of the builtin ``any()`` which
         # iterates the 300k-element Series in python.
         column = X[self.version]
-        if column.isna().any() or (column == self.nan).any():
+        # numbers are never equal to the str placeholder
+        if column.isna().any() or (not pd.api.types.is_numeric_dtype(column) and (column == self.nan).any()):
             raise ValueError(f"[{self}] Unexpected NaNs.")
 
     def group(self, to_discard: list[str], to_keep: str, convert_labels: bool = True) -> None:

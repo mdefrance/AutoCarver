@@ -672,7 +672,7 @@ class Features:
             return
         raise KeyError(f"[{self.__name__}] feature {updated.version!r} not in Features")
 
-    def check_values(self, X: pd.DataFrame) -> None:
+    def check_values(self, X: pd.DataFrame | dict[str, pd.Series]) -> None:
         """Cheks for unexpected values for each feature in columns of DataFrame X"""
         # iterating over all features
         for feature in self:
