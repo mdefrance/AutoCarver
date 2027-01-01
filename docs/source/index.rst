@@ -34,7 +34,6 @@ continuous targets.
    installation
    quick_start
    comparison
-   migration
 
 .. toctree::
    :maxdepth: 1
