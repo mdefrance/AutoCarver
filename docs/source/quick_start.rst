@@ -102,8 +102,9 @@ Fitting AutoCarver
 .. note::
 
     Behavioral toggles (``copy``, ``ordinal_encoding``, ``dropna``, ``verbose``,
-    ``n_jobs``, ``min_freq_alpha``) are now grouped in :class:`ProcessingConfig`.
-    Carvers default to ``ProcessingConfig(dropna=True, ordinal_encoding=True)``.
+    ``n_jobs``, ``min_freq_alpha``, …) are passed as one dictionary, typed as
+    :ref:`ProcessingConfig`, e.g. ``config={"n_jobs": 4}``. Carvers default
+    ``dropna`` and ``ordinal_encoding`` to ``True``.
 
     ``min_freq`` is gated by a Wilson score confidence interval at significance
     ``min_freq_alpha`` (default ``0.05``): raise it for a stricter representativity

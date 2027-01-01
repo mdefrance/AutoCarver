@@ -1,7 +1,3 @@
-"""Tools to build simple buckets out of Quantitative and Qualitative features
-for a binary classification model.
-"""
-
 from typing import Self
 
 import pandas as pd
