@@ -21,7 +21,7 @@ from AutoCarver.features.quantitatives import (
     get_quantitative_features,
 )
 from AutoCarver.features.quantitatives.datetime_feature import Resolution
-from AutoCarver.features.utils.base_feature import BaseFeature
+from AutoCarver.features.utils.base_feature import BaseFeature, make_fillable
 from AutoCarver.features.utils.grouped_list import GroupedList
 from AutoCarver.utils import fill_config
 
@@ -700,10 +700,14 @@ class Features:
         """fills nans of a DataFrame"""
 
         # fills features with nans when dropna is True
-        X.fillna(
-            {feature.version: feature.nan for feature in self if feature.has_nan and (feature.dropna or ignore_dropna)},
-            inplace=True,
-        )
+        nans = {
+            feature.version: feature.nan for feature in self if feature.has_nan and (feature.dropna or ignore_dropna)
+        }
+        for version in nans:
+            fillable = make_fillable(X[version])
+            if fillable.dtype != X[version].dtype:
+                X[version] = fillable
+        X.fillna(nans, inplace=True)
 
         return X
 

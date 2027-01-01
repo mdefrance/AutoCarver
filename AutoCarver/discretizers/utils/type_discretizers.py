@@ -13,6 +13,7 @@ from AutoCarver.discretizers.utils.base_discretizer import (
 )
 from AutoCarver.features import BaseFeature, DatetimeFeature, Features, GroupedList
 from AutoCarver.features.qualitatives import nan_unique
+from AutoCarver.features.utils.base_feature import make_fillable
 from AutoCarver.utils import extend_docstring
 
 
@@ -107,7 +108,7 @@ def ensure_qualitative_dtypes(
     to_convert = [
         feature
         for feature in features
-        if pd.api.types.infer_dtype(X[feature.version].fillna(feature.nan), skipna=True) != "string"
+        if pd.api.types.infer_dtype(make_fillable(X[feature.version]).fillna(feature.nan), skipna=True) != "string"
     ]
 
     # converting detected non-string features

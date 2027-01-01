@@ -1,9 +1,10 @@
 import json
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 from pandas.api.types import is_numeric_dtype
-from pytest import FixtureRequest, fixture, raises
+from pytest import FixtureRequest, fixture, mark, raises
 from sklearn.model_selection import StratifiedKFold
 
 from AutoCarver import BinaryCarver
@@ -1560,3 +1561,24 @@ def test_binary_carver_save_load_without_kept_feature(tmp_path: Path):
     assert [feature.version for feature in loaded.dropped_features] == ["constant"]
     pd.testing.assert_frame_equal(loaded.transform(X), X)
     pd.testing.assert_frame_equal(loaded.transform(X), carver.transform(X))
+
+
+@mark.parametrize("dropna", [True, False])
+@mark.parametrize("kind", ["numericals", "categoricals"])
+@mark.parametrize("dtype", ["Float64", "Float32", "Int64"])
+def test_binary_carver_nullable_numbers_with_missing_values(dtype: str, kind: str, dropna: bool):
+    """Pandas' nullable numbers are carved like numpy's, missing values included"""
+    rng = np.random.default_rng(0)
+    values = pd.Series(rng.normal(size=2000))
+    y = (values + rng.normal(size=2000) > 0).astype(int)
+    values = (values * 3).round()
+    values[:300] = np.nan
+
+    def carve(X: pd.DataFrame) -> pd.DataFrame:
+        carver = BinaryCarver(Features(**{kind: ["x"]}), min_freq=0.1, config={"dropna": dropna})
+        return carver.fit(X, y).transform(X)
+
+    X = pd.DataFrame({"x": values.astype(dtype)})
+    given = X.copy()
+    pd.testing.assert_frame_equal(carve(X), carve(pd.DataFrame({"x": values})))
+    pd.testing.assert_frame_equal(X, given)
