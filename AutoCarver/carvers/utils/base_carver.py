@@ -312,7 +312,7 @@ class BaseCarver(BaseDiscretizer, ABC):
         super().__init__(deepcopy(features), min_freq=min_freq, config=config)
 
         self.max_n_mod = max_n_mod
-        combination_evaluator.verbose = self.config.verbose
+        combination_evaluator.verbose = self.config["verbose"]
         self.combination_evaluator: CombinationEvaluator = combination_evaluator
 
         # features dropped by the carver because no robust combination was found.
@@ -334,7 +334,7 @@ class BaseCarver(BaseDiscretizer, ABC):
     @property
     def pretty_print(self) -> bool:
         """Returns the pretty_print attribute"""
-        return self.config.verbose and _has_idisplay
+        return self.config["verbose"] and _has_idisplay
 
     def to_json(self, light_mode: bool = False) -> dict:
         content = super().to_json(light_mode)
@@ -420,7 +420,7 @@ class BaseCarver(BaseDiscretizer, ABC):
         # imported here: AutoCarver.stability imports carver internals
         from AutoCarver.stability import evaluate_stability
 
-        return evaluate_stability(self, X, y, alpha=self.config.min_freq_alpha if alpha is None else alpha)
+        return evaluate_stability(self, X, y, alpha=self.config["min_freq_alpha"] if alpha is None else alpha)
 
     def _prepare_samples(self, samples: Samples) -> Samples:
         """Validates format and content of X and y."""
@@ -535,7 +535,7 @@ class BaseCarver(BaseDiscretizer, ABC):
 
         # rescue needs a validation view; without one it is silently skipped downstream
         # (only worth a warning when the user asked for rescue, not for the carver default)
-        if self.config.rescue_rare and self._rescue_rare_is_explicit and X_dev is None and not cv:
+        if self.config["rescue_rare"] and self._rescue_rare_is_explicit and X_dev is None and not cv:
             warn(
                 f"[{self.__name__}] rescue_rare=True has no effect without X_dev or cv "
                 "(a validation view is required to test rescued combinations).",
@@ -557,7 +557,7 @@ class BaseCarver(BaseDiscretizer, ABC):
         all_features = self.features.versions
 
         # carving each feature (parallel across features when n_jobs > 1)
-        if self.config.n_jobs > 1 and len(all_features) > 1:
+        if self.config["n_jobs"] > 1 and len(all_features) > 1:
             self._carve_features_parallel(all_features, xaggs, xaggs_dev, xaggs_folds)
         else:
             # progress bar only in verbose mode: tqdm.auto renders a widget in notebooks, so
@@ -566,7 +566,7 @@ class BaseCarver(BaseDiscretizer, ABC):
                 all_features,
                 desc=f"[{self.__name__}] Carving",
                 unit="feature",
-                disable=not self.config.verbose,
+                disable=not self.config["verbose"],
             )
             for n, feature in enumerate(progress):
                 num_iter = f"{n + 1}/{len(all_features)}"  # logging iteration number
@@ -595,10 +595,10 @@ class BaseCarver(BaseDiscretizer, ABC):
         """
         feature_list = list(self.features)
         check_is_fitted(self)
-        if self.config.n_jobs <= 1 or len(feature_list) <= 1 or not _discretizable_in_chunks(self.features):
+        if self.config["n_jobs"] <= 1 or len(feature_list) <= 1 or not _discretizable_in_chunks(self.features):
             return super().transform(X, y)
 
-        n_chunks = min(self.config.n_jobs, len(feature_list))
+        n_chunks = min(self.config["n_jobs"], len(feature_list))
         chunks = [feature_list[i::n_chunks] for i in range(n_chunks)]
         chunk_config = replace(self.config, n_jobs=1, copy=True)
         payloads = [(chunk, X[get_versions(chunk)], chunk_config) for chunk in chunks]
@@ -655,8 +655,8 @@ class BaseCarver(BaseDiscretizer, ABC):
         xagg_dev / fold slices (not the full dicts). Verbose per-feature logging
         is silenced; a single banner is printed when verbose is on.
         """
-        if self.config.verbose:
-            print(f"--- [{self.__name__}] Carving {len(all_features)} features on {self.config.n_jobs} workers")
+        if self.config["verbose"]:
+            print(f"--- [{self.__name__}] Carving {len(all_features)} features on {self.config['n_jobs']} workers")
 
         payloads = [
             (self.features(version), xaggs[version], xaggs_dev[version], self._folds_for_feature(xaggs_folds, version))
@@ -667,19 +667,19 @@ class BaseCarver(BaseDiscretizer, ABC):
             evaluator=self.combination_evaluator,
             max_n_mod=self.max_n_mod,
             min_freq=self.min_freq,
-            dropna=bool(self.config.dropna),
-            min_freq_alpha=self.config.min_freq_alpha,
-            rescue=bool(self.config.rescue_rare),
-            dp_escalate=self.config.dp_escalate,
+            dropna=bool(self.config["dropna"]),
+            min_freq_alpha=self.config["min_freq_alpha"],
+            rescue=bool(self.config["rescue_rare"]),
+            dp_escalate=self.config["dp_escalate"],
         )
 
-        with Pool(processes=self.config.n_jobs) as pool:
+        with Pool(processes=self.config["n_jobs"]) as pool:
             results = tqdm(
                 pool.imap_unordered(worker, payloads),
                 total=len(payloads),
                 desc=f"[{self.__name__}] Carving",
                 unit="feature",
-                disable=not self.config.verbose,
+                disable=not self.config["verbose"],
             )
             for updated_feature, viable in results:
                 if viable:
@@ -705,7 +705,7 @@ class BaseCarver(BaseDiscretizer, ABC):
         """Carves a feature into buckets that maximize association with the target"""
 
         # verbose if requested
-        if self.config.verbose:
+        if self.config["verbose"]:
             print(f"--- [{self.__name__}] Fit {feature} ({num_iter})")
 
         # getting xtabs on train/test
@@ -722,11 +722,11 @@ class BaseCarver(BaseDiscretizer, ABC):
             xagg_dev,
             max_n_mod=self.max_n_mod,
             min_freq=self.min_freq,
-            dropna=bool(self.config.dropna),
-            min_freq_alpha=self.config.min_freq_alpha,
+            dropna=bool(self.config["dropna"]),
+            min_freq_alpha=self.config["min_freq_alpha"],
             folds_xagg=self._folds_for_feature(xaggs_folds, feature.version),
-            rescue=bool(self.config.rescue_rare),
-            dp_escalate=self.config.dp_escalate,
+            rescue=bool(self.config["rescue_rare"]),
+            dp_escalate=self.config["dp_escalate"],
         )
 
         # printing carved distribution, for found, suitable combination
@@ -764,7 +764,7 @@ class BaseCarver(BaseDiscretizer, ABC):
         if message == "Raw distribution" and xagg is not None:
             self._fit_rate_reference(xagg)
 
-        if self.config.verbose:
+        if self.config["verbose"]:
             print(f" [{self.__name__}] {message}")
 
             formatted_xagg, formatted_xagg_dev = self._format_xagg(feature, xagg, xagg_dev)
@@ -1010,7 +1010,7 @@ def discretize(
     chunk_config = replace(config, dropna=False, copy=True, ordinal_encoding=False, n_jobs=1)
 
     feature_list = list(features)
-    if config.n_jobs <= 1 or len(feature_list) <= 1 or not _discretizable_in_chunks(features):
+    if config["n_jobs"] <= 1 or len(feature_list) <= 1 or not _discretizable_in_chunks(features):
         # serial path (and fallback for feature sets that aren't independently chunkable)
         discretizer = Discretizer(features=features, min_freq=discretizer_min_freq, config=chunk_config)
         samples.train.X = discretizer.fit_transform(**samples.train)
@@ -1022,8 +1022,8 @@ def discretize(
     # (high-cardinality categoricals cost far more than numerics), so finer chunks let an idle worker
     # pick up the next task instead of stalling while one worker grinds a heavy chunk — measured ~9%
     # faster than one-chunk-per-worker. Total column pickling is unchanged (each column ships once).
-    n_workers = min(config.n_jobs, len(feature_list))
-    n_chunks = min(config.n_jobs * 4, len(feature_list))
+    n_workers = min(config["n_jobs"], len(feature_list))
+    n_chunks = min(config["n_jobs"] * 4, len(feature_list))
     chunks = [feature_list[i::n_chunks] for i in range(n_chunks)]
     has_dev = samples.dev.has_X
 
