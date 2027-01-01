@@ -10,6 +10,7 @@ from AutoCarver.combinations import CombinationEvaluator, TschuprowtCombinations
 from AutoCarver.combinations.binary.binary_target_rates import BinaryTargetRate
 from AutoCarver.discretizers.utils.base_discretizer import ProcessingConfig
 from AutoCarver.features import BaseFeature, Features
+from AutoCarver.stats.contingency import crosstab
 from AutoCarver.utils import extend_docstring
 
 
@@ -96,7 +97,7 @@ def get_crosstab(X: pd.DataFrame, y: pd.Series, feature: BaseFeature) -> pd.Data
     according to the known labels"""
 
     # computing crosstab between binary y and categorical X
-    xtab = pd.crosstab(X[feature.version], y)
+    xtab = crosstab(X[feature.version], y)
 
     # reindexing to ensure the right order
     return xtab.reindex(feature.labels, fill_value=0)

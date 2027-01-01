@@ -8,6 +8,7 @@ import pandas as pd
 
 from AutoCarver.discretizers.utils.base_discretizer import BaseDiscretizer, ProcessingConfig, Sample
 from AutoCarver.features import CategoricalFeature
+from AutoCarver.stats.contingency import crosstab
 from AutoCarver.stats.correspondence_analysis import ca_row_scores, fit_ca_axis
 from AutoCarver.stats.frequency_ci import is_significantly_below
 from AutoCarver.utils import extend_docstring
@@ -184,7 +185,7 @@ def series_ca_order(x: pd.Series, y: pd.Series) -> dict:
     first-axis score against an unordered (multiclass) target — the
     chi²-optimal 1-D embedding, used in place of the target-rate mean (which
     a multiclass target has no numeric equivalent of)."""
-    xtab = pd.crosstab(x, y)
+    xtab = crosstab(x, y)
     axis = fit_ca_axis(xtab)
     scores = ca_row_scores(xtab, axis).sort_values(ascending=True)
 
