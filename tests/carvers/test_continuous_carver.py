@@ -1,10 +1,11 @@
 """Set of tests for continuous_carver module."""
 
+import pickle
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from pytest import FixtureRequest, fixture, raises
+from pytest import FixtureRequest, fixture, mark, raises
 
 from AutoCarver import ContinuousCarver
 from AutoCarver.carvers.continuous_carver import get_target_values_by_modality
@@ -1113,3 +1114,20 @@ def test_continuous_carver_single_non_nan_modality_with_dev(evaluator: Combinati
     transformed = carver.transform(X)["feature"]
     assert transformed.isna().equals(X["feature"].isna())
     assert transformed.dropna().nunique() == 1
+
+
+@mark.parametrize("dtype", [int, float, "int32", "float32", bool])
+def test_target_values_are_lists_that_numpy_reads_the_same_way(dtype):
+    y = pd.Series([3, 1, 2, 0, 5, 4], dtype=dtype)
+    X = pd.DataFrame({"feature": ["a", "b", "a", "b", "a", "a"]})
+    feature = OrdinalFeature("feature", ["a", "b"])
+    result = get_target_values_by_modality(X, y, feature)
+    for modality, values in result.items():
+        plain = y[X["feature"] == modality].tolist()
+        assert isinstance(values, list) and values == plain
+        assert np.asarray(values).dtype == np.asarray(plain).dtype
+        assert np.std(values) == np.std(plain)
+        assert values + [1] == plain + [1]
+        assert type(pickle.loads(pickle.dumps(values))) is list
+        values.append(values[0])
+        assert np.asarray(values).tolist() == plain + plain[:1]

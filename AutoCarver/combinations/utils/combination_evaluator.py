@@ -844,7 +844,8 @@ class CombinationEvaluator(ABC, Generic[XAgg]):
         self.feature.rate_reference = self.target_rate.reference_to_json()
 
         # computing association of sample
-        raw_association = self._association_measure(raw, n_obs=sum(raw.apply(sum)))
+        n_obs = None if self.is_y_continuous else sum(raw.apply(sum))
+        raw_association = self._association_measure(raw, n_obs=n_obs)
 
         # computing number of modalities
         n_mod = raw.shape[0]
