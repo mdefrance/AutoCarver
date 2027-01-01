@@ -52,8 +52,9 @@ def test_unknown_keys_raise():
 def test_selection_and_features_configs_accept_dicts():
     given = {"verbose": True}
     selector = ClassificationSelector(Features(categoricals=["cat"]), 1, config=given)
-    assert selector.config == SelectionConfig(verbose=True)  # stored as given (a copy)
-    assert selector.config is not given
+    assert selector.config["verbose"] is True
+    assert set(selector.config) == set(SelectionConfig.__annotations__)  # every key filled in
+    assert given == {"verbose": True}  # the caller's dict is left alone
 
     features = Features(categoricals=["cat"], config=FeaturesConfig(default="__OTHER__"))
     assert features("cat").default == "__OTHER__"
