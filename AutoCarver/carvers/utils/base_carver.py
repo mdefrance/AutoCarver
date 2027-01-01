@@ -7,7 +7,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from functools import partial
 from multiprocessing import Pool
 from pathlib import Path
@@ -202,12 +202,13 @@ class BaseCarver(BaseDiscretizer, ABC):
     is_y_multiclass = False
     is_y_ordinal = False
 
-    # carvers group nans and ordinal-encode by default; these override the
-    # BaseDiscretizer context defaults used to resolve the ``None`` toggles of
-    # ProcessingConfig (see ProcessingConfig docstring).
-    _default_dropna = True
-    _default_ordinal_encoding = True
-    _default_rescue_rare: bool = True
+    # carvers group nans, ordinal-encode and rescue rare features by default
+    _default_config: ProcessingConfig = {
+        **BaseDiscretizer._default_config,
+        "dropna": True,
+        "ordinal_encoding": True,
+        "rescue_rare": True,
+    }
 
     # subclasses declare their evaluator contract here; _resolve_evaluator enforces it.
     _default_evaluator: type[CombinationEvaluator] | None = None
@@ -303,9 +304,6 @@ class BaseCarver(BaseDiscretizer, ABC):
         if max_n_mod < 2:
             raise ValueError(f"[{self.__name__}] max_n_mod must be >= 2, got {max_n_mod}.")
 
-        # carver-friendly defaults (dropna / ordinal_encoding True) are applied
-        # by BaseDiscretizer.__init__ when those toggles are left ``None``, so a
-        # partial config only changes the fields it sets explicitly.
         # the carver works on its own copy of the features: fitting never mutates the
         # user's object, so the carved state lives only on ``carver.features`` (same
         # as after ``load``).
@@ -600,7 +598,7 @@ class BaseCarver(BaseDiscretizer, ABC):
 
         n_chunks = min(self.config["n_jobs"], len(feature_list))
         chunks = [feature_list[i::n_chunks] for i in range(n_chunks)]
-        chunk_config = replace(self.config, n_jobs=1, copy=True)
+        chunk_config: ProcessingConfig = {**self.config, "n_jobs": 1, "copy": True}
         payloads = [(chunk, X[get_versions(chunk)], chunk_config) for chunk in chunks]
 
         with Pool(processes=n_chunks) as pool:
@@ -867,8 +865,8 @@ class BaseCarver(BaseDiscretizer, ABC):
             verbose=config_data.get("verbose", False),
             n_jobs=config_data.get("n_jobs", 1),
             copy=config_data.get("copy", True),
-            rescue_rare=config_data.get("rescue_rare"),  # None → carver default
-            min_freq_alpha=config_data.get("min_freq_alpha", ProcessingConfig.min_freq_alpha),
+            rescue_rare=config_data.get("rescue_rare", True),
+            min_freq_alpha=config_data.get("min_freq_alpha", 0.05),
             dp_escalate=config_data.get("dp_escalate", False),
             y_level_scores=(
                 None if config_data.get("y_level_scores") is None else dict(map(tuple, config_data["y_level_scores"]))
@@ -1007,7 +1005,7 @@ def discretize(
 
     # always copying, to keep discretization from start to finish; workers run fully serial
     # (n_jobs=1) so they never spawn nested pools.
-    chunk_config = replace(config, dropna=False, copy=True, ordinal_encoding=False, n_jobs=1)
+    chunk_config: ProcessingConfig = {**config, "dropna": False, "copy": True, "ordinal_encoding": False, "n_jobs": 1}
 
     feature_list = list(features)
     if config["n_jobs"] <= 1 or len(feature_list) <= 1 or not _discretizable_in_chunks(features):

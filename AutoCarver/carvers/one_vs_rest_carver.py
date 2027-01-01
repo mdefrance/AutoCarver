@@ -3,7 +3,6 @@ for multiclass classification tasks.
 """
 
 from collections.abc import Iterable
-from dataclasses import replace
 from typing import Any, Self, overload
 
 import pandas as pd
@@ -112,7 +111,7 @@ class OneVsRestCarver(BinaryCarver):
                 min_freq=self.min_freq,
                 max_n_mod=self.max_n_mod,
                 combination_evaluator=type(self.combination_evaluator)(),
-                config=replace(self.config, copy=True),
+                config={**self.config, "copy": True},
             )
 
             binary_carver.fit_transform(

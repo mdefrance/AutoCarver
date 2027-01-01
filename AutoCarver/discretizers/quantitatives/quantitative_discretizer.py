@@ -2,7 +2,6 @@
 for a binary classification model.
 """
 
-from dataclasses import replace
 from typing import Self
 
 import pandas as pd
@@ -86,7 +85,7 @@ class QuantitativeDiscretizer(BaseDiscretizer):
         continuous_discretizer = ContinuousDiscretizer(
             quantitatives=self.features.quantitatives,
             min_freq=self.min_freq,
-            config=replace(self.config, copy=True),
+            config={**self.config, "copy": True},
         )
 
         return continuous_discretizer.fit_transform(X, y)

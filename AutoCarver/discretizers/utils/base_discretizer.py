@@ -6,9 +6,8 @@ import json
 from abc import ABC
 from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Self
+from typing import Self, TypedDict
 
 import numpy as np
 import pandas as pd
@@ -16,11 +15,10 @@ from sklearn.base import BaseEstimator, TransformerMixin
 from sklearn.utils.validation import check_is_fitted
 
 from AutoCarver.features import BaseFeature, Features, NestedFeature
-from AutoCarver.utils import extend_docstring
+from AutoCarver.utils import extend_docstring, fill_config
 
 
-@dataclass
-class ProcessingConfig:
+class ProcessingConfig(TypedDict, total=False):
     """Behavioral configuration applied to a :class:`BaseDiscretizer`.
 
     Carries cross-cutting toggles that propagate unchanged to sub-discretizers.
@@ -45,13 +43,10 @@ class ProcessingConfig:
     on hundreds-to-thousands of features (pool startup + pickle overhead
     dominate below that).
 
-    ``ordinal_encoding`` and ``dropna`` default to ``None`` meaning *use the
-    context default*: discretizers leave them ``False``, carvers turn them
-    ``True`` (group ``nan``, ordinal-encode for downstream sklearn estimators).
-    They are resolved to a concrete ``bool`` in :meth:`BaseDiscretizer.__init__`.
-    Leaving them ``None`` is what lets a partial config (e.g.
-    ``ProcessingConfig(verbose=True)``) toggle one field without silently
-    flipping the carver-friendly defaults — set them explicitly to override.
+    ``ordinal_encoding`` and ``dropna`` default to ``False`` in discretizers and to
+    ``True`` in carvers (group ``nan``, ordinal-encode for downstream sklearn
+    estimators). Leave them out to keep that default: a partial config (e.g.
+    ``{"verbose": True}``) changes only the keys it holds.
 
     ``y_level_scores`` is a ``{target level: score}`` scale the qualitative
     pre-sort maps ``y`` through before computing per-modality target means
@@ -75,19 +70,28 @@ class ProcessingConfig:
     (default) stops at the initial batch and warns on that first fail.
     """
 
-    copy: bool = True
-    ordinal_encoding: bool | None = None
-    dropna: bool | None = None
-    verbose: bool = False
-    n_jobs: int = 1
-    min_freq_alpha: float = 0.05
-    y_level_scores: dict | None = None
-    rescue_rare: bool | None = None
-    dp_escalate: bool = False
+    copy: bool
+    ordinal_encoding: bool
+    dropna: bool
+    verbose: bool
+    n_jobs: int
+    min_freq_alpha: float
+    y_level_scores: dict | None
+    rescue_rare: bool
+    dp_escalate: bool
 
-    def __getitem__(self, key: str):
-        """Reads an option by name, ``config["n_jobs"]``."""
-        return getattr(self, key)
+
+_DEFAULT_CONFIG: ProcessingConfig = {
+    "copy": True,
+    "ordinal_encoding": False,
+    "dropna": False,
+    "verbose": False,
+    "n_jobs": 1,
+    "min_freq_alpha": 0.05,
+    "y_level_scores": None,
+    "rescue_rare": False,
+    "dp_escalate": False,
+}
 
 
 # Backward-compatible alias: this config was historically named ``DiscretizerConfig`` but is
@@ -178,11 +182,8 @@ class BaseDiscretizer(ABC, BaseEstimator, TransformerMixin):
 
     __name__ = "BaseDiscretizer"
 
-    # context defaults for the ``None`` (unset) toggles of ProcessingConfig;
-    # BaseCarver overrides both to True.
-    _default_dropna: bool = False
-    _default_ordinal_encoding: bool = False
-    _default_rescue_rare: bool = False
+    # values of the options left out of ``config``; BaseCarver overrides some
+    _default_config: ProcessingConfig = _DEFAULT_CONFIG
 
     def __init__(
         self,
@@ -226,20 +227,9 @@ class BaseDiscretizer(ABC, BaseEstimator, TransformerMixin):
         else:
             self.features = Features.from_list(features)
 
-        config = config if config is not None else ProcessingConfig()
         # whether the user set rescue_rare themselves (the default-on carver case must not warn)
-        self._rescue_rare_is_explicit = config.rescue_rare is not None
-        # resolve context-dependent toggles: ``None`` means "use the context
-        # default" (False here, overridden to True by BaseCarver) so a partial
-        # config doesn't silently flip the unset fields.
-        self.config: ProcessingConfig = replace(
-            config,
-            dropna=self._default_dropna if config.dropna is None else config.dropna,
-            ordinal_encoding=(
-                self._default_ordinal_encoding if config.ordinal_encoding is None else config.ordinal_encoding
-            ),
-            rescue_rare=self._default_rescue_rare if config.rescue_rare is None else config.rescue_rare,
-        )
+        self._rescue_rare_is_explicit = config is not None and "rescue_rare" in config
+        self.config: ProcessingConfig = fill_config(config, self._default_config)
         self._min_freq = min_freq
 
         # set by subclasses; serialized for round-trip but not used by BaseDiscretizer itself
@@ -404,7 +394,7 @@ class BaseDiscretizer(ABC, BaseEstimator, TransformerMixin):
         """
         if len(features) == 0:
             return
-        discretizer_cls(features, min_freq=self.min_freq, config=replace(self.config, copy=False), **kwargs).fit(X, y)
+        discretizer_cls(features, min_freq=self.min_freq, config={**self.config, "copy": False}, **kwargs).fit(X, y)
 
     def _prepare_sample_and_fit(self, sample: Sample) -> Sample:
         """``BaseDiscretizer._prepare_sample`` + fitting features against it + filling up their nans.

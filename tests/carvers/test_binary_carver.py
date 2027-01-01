@@ -1082,9 +1082,9 @@ def test_binary_carver_load_file_without_new_config_keys(tmp_path: Path):
     carver_file.write_text(json.dumps(data), encoding="utf-8")
     loaded_carver = BinaryCarver.load(carver_file)
 
-    assert loaded_carver.config.dp_escalate is False
-    assert loaded_carver.config.y_level_scores is None
-    assert loaded_carver.config.min_freq_alpha == ProcessingConfig.min_freq_alpha
+    assert loaded_carver.config["dp_escalate"] is False
+    assert loaded_carver.config["y_level_scores"] is None
+    assert loaded_carver.config["min_freq_alpha"] == 0.05  # the default
     pd.testing.assert_frame_equal(carver.transform(X), loaded_carver.transform(X))
 
 

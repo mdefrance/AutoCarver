@@ -162,11 +162,15 @@ def test_prepare_samples(features, evaluator, samples):
         assert feature.dropna is True
 
 
+# what a carver stores and hands to discretize when no option is given
+CARVER_CONFIG = BaseCarver._default_config
+
+
 def test_discretize_train(features, samples):
     """Test discretize function for train samples."""
     discretizer_min_freq = 0.1
     samples.dev = Sample(X=None)
-    samples = discretize(features, samples, discretizer_min_freq, ProcessingConfig())
+    samples = discretize(features, samples, discretizer_min_freq, CARVER_CONFIG)
     assert samples.train.has_X
     assert not samples.dev.has_X
 
@@ -174,6 +178,6 @@ def test_discretize_train(features, samples):
 def test_discretize_dev(features, samples):
     """Test discretize function for dev samples."""
     discretizer_min_freq = 0.1
-    samples = discretize(features, samples, discretizer_min_freq, ProcessingConfig())
+    samples = discretize(features, samples, discretizer_min_freq, CARVER_CONFIG)
     assert samples.train.has_X
     assert samples.dev.has_X

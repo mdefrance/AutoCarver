@@ -7,7 +7,6 @@ remains. The result is a single output column (the finest one) where all modalit
 sufficient number of observations — improving downstream model robustness.
 """
 
-from dataclasses import replace
 from typing import Self
 from warnings import warn
 
@@ -53,7 +52,7 @@ class NestedDiscretizer(BaseDiscretizer):
         # nested discretization never drops nans (handled by the fillna/unfillna machinery)
         if config is None:
             config = ProcessingConfig()
-        config = replace(config, dropna=False)
+        config = {**config, "dropna": False}
 
         super().__init__(nesteds, min_freq=min_freq, config=config)
 
