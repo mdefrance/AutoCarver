@@ -28,7 +28,7 @@ from AutoCarver.combinations import (
     TschuprowtMulticlassCombinations,
 )
 from AutoCarver.discretizers import BaseDiscretizer, Discretizer, Sample
-from AutoCarver.discretizers.utils.base_discretizer import ProcessingConfig, ResolvedProcessingConfig
+from AutoCarver.discretizers.utils.base_discretizer import ProcessingConfig
 from AutoCarver.features import BaseFeature, Features, get_versions
 from AutoCarver.features.features import per_modality_columns
 from AutoCarver.features.qualitatives import CategoricalFeature, NestedFeature, OrdinalFeature
@@ -198,12 +198,13 @@ class BaseCarver(BaseDiscretizer, ABC):
     is_y_multiclass = False
     is_y_ordinal = False
 
-    # carvers group nans and ordinal-encode by default; these override the
-    # BaseDiscretizer context defaults used to resolve the ``None`` toggles of
-    # ProcessingConfig (see ProcessingConfig docstring).
-    _default_dropna = True
-    _default_ordinal_encoding = True
-    _default_rescue_rare: bool = True
+    # carvers group nans, ordinal-encode and rescue rare features by default
+    _default_config: ProcessingConfig = {
+        **BaseDiscretizer._default_config,
+        "dropna": True,
+        "ordinal_encoding": True,
+        "rescue_rare": True,
+    }
 
     # subclasses declare their evaluator contract here; _resolve_evaluator enforces it.
     _default_evaluator: type[CombinationEvaluator] | None = None
@@ -299,9 +300,6 @@ class BaseCarver(BaseDiscretizer, ABC):
         if max_n_mod < 2:
             raise ValueError(f"[{self.__name__}] max_n_mod must be >= 2, got {max_n_mod}.")
 
-        # carver-friendly defaults (dropna / ordinal_encoding True) are applied
-        # by BaseDiscretizer.__init__ when those toggles are left ``None``, so a
-        # partial config only changes the fields it sets explicitly.
         # the carver works on its own copy of the features: fitting never mutates the
         # user's object, so the carved state lives only on ``carver.features`` (same
         # as after ``load``).
@@ -863,7 +861,7 @@ class BaseCarver(BaseDiscretizer, ABC):
             verbose=config_data.get("verbose", False),
             n_jobs=config_data.get("n_jobs", 1),
             copy=config_data.get("copy", True),
-            rescue_rare=config_data.get("rescue_rare"),  # None → carver default
+            rescue_rare=config_data.get("rescue_rare", True),
             min_freq_alpha=config_data.get("min_freq_alpha", 0.05),
             dp_escalate=config_data.get("dp_escalate", False),
             y_level_scores=(
@@ -991,7 +989,7 @@ def discretize(
     features: Features,
     samples: Samples,
     discretizer_min_freq: float,
-    config: ResolvedProcessingConfig,
+    config: ProcessingConfig,
 ) -> Samples:
     """Discretizes X and X_dev according to the frequency of each feature's modalities.
 
