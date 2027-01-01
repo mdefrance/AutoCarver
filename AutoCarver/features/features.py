@@ -385,7 +385,8 @@ class Features:
         # numericals stored without datetimes; the ``quantitatives`` view recombines them
         self._numericals = [f for f in get_quantitative_features(features) if not f.is_datetime]
 
-        if not (self.categoricals or self.quantitatives or self.ordinals or self._nested):
+        # a fitted set may have lost all its features (e.g. a carver found none worth keeping)
+        if not config["is_fitted"] and not (self.categoricals or self.quantitatives or self.ordinals or self._nested):
             raise ValueError(
                 f"[{self}] No feature passed as input. Please provide column names"
                 " by setting categoricals, numericals, ordinals, datetimes or nested."

@@ -799,3 +799,14 @@ def test_features_empty_error_names_numericals() -> None:
     """The no-feature error names the current argument, numericals"""
     with raises(ValueError, match="numericals"):
         Features()
+
+
+def test_features_load_empty_only_when_fitted() -> None:
+    """A fitted set may have lost all its features, whereas a new one needs some"""
+    loaded = Features.load({"is_fitted": True})
+    assert len(loaded) == 0 and loaded.is_fitted
+
+    with raises(ValueError, match="No feature passed"):
+        Features.load({"is_fitted": False})
+    with raises(ValueError, match="No feature passed"):
+        Features.from_list([])
