@@ -4,7 +4,7 @@ import pandas as pd
 
 from AutoCarver.discretizers.qualitatives import OrdinalDiscretizer
 from AutoCarver.discretizers.quantitatives.continuous_discretizer import ContinuousDiscretizer
-from AutoCarver.discretizers.utils.base_discretizer import BaseDiscretizer, ProcessingConfig, Sample
+from AutoCarver.discretizers.utils.base_discretizer import BaseDiscretizer, Sample
 from AutoCarver.discretizers.utils.type_discretizers import ensure_datetime_dtypes
 from AutoCarver.features import Features, QuantitativeFeature
 from AutoCarver.stats.frequency_ci import is_significantly_below
@@ -22,23 +22,6 @@ class QuantitativeDiscretizer(BaseDiscretizer):
     """
 
     __name__ = "QuantitativeDiscretizer"
-
-    @extend_docstring(BaseDiscretizer.__init__, append=False, exclude=["features"])
-    def __init__(
-        self,
-        quantitatives: list[QuantitativeFeature],
-        min_freq: float,
-        *,
-        config: ProcessingConfig | None = None,
-    ) -> None:
-        """
-        Parameters
-        ----------
-
-        quantitatives : list[QuantitativeFeature]
-            Quantitative features to process
-        """
-        super().__init__(quantitatives, min_freq=min_freq, config=config)
 
     def _prepare_sample(self, sample: Sample) -> Sample:
         """Validates format and content of X and y. Converts datetime columns to timedeltas."""
@@ -79,7 +62,7 @@ class QuantitativeDiscretizer(BaseDiscretizer):
 
         # copy needs to be True so the next step can check for rare modalities on a stable copy
         continuous_discretizer = ContinuousDiscretizer(
-            quantitatives=self.features.quantitatives,
+            features=self.features.quantitatives,
             min_freq=self.min_freq,
             config={**self.config, "copy": True},
         )

@@ -5,9 +5,9 @@ import pandas as pd
 from AutoCarver.discretizers.qualitatives.categorical_discretizer import CategoricalDiscretizer
 from AutoCarver.discretizers.qualitatives.nested_discretizer import NestedDiscretizer, check_frequencies
 from AutoCarver.discretizers.qualitatives.ordinal_discretizer import OrdinalDiscretizer
-from AutoCarver.discretizers.utils.base_discretizer import BaseDiscretizer, ProcessingConfig, Sample
+from AutoCarver.discretizers.utils.base_discretizer import BaseDiscretizer, Sample
 from AutoCarver.discretizers.utils.type_discretizers import ensure_qualitative_dtypes
-from AutoCarver.features import Features, QualitativeFeature
+from AutoCarver.features import Features
 from AutoCarver.utils import extend_docstring
 
 
@@ -24,23 +24,6 @@ class QualitativeDiscretizer(BaseDiscretizer):
     """
 
     __name__ = "QualitativeDiscretizer"
-
-    @extend_docstring(BaseDiscretizer.__init__, append=False, exclude=["features"])
-    def __init__(
-        self,
-        qualitatives: list[QualitativeFeature],
-        min_freq: float,
-        *,
-        config: ProcessingConfig | None = None,
-    ) -> None:
-        """
-        Parameters
-        ----------
-
-        qualitatives : list[QualitativeFeature]
-            Qualitative features to process
-        """
-        super().__init__(qualitatives, min_freq=min_freq, config=config)
 
     def _prepare_sample(self, sample: Sample) -> Sample:
         """Validates format and content of X and y. Converts non-string columns into strings."""

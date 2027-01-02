@@ -199,7 +199,7 @@ def test_quantitative_discretizer_initialization():
     feature2 = QuantitativeFeature(name="feature2")
     quantitatives = [feature1, feature2]
     min_freq = 0.05
-    discretizer = QuantitativeDiscretizer(quantitatives=quantitatives, min_freq=min_freq)
+    discretizer = QuantitativeDiscretizer(features=quantitatives, min_freq=min_freq)
     assert discretizer.min_freq == min_freq
     assert feature1 in discretizer.features
     assert feature2 in discretizer.features
@@ -209,7 +209,7 @@ def test_quantitative_discretizer_prepare_sample():
     """Tests _prepare_sample method of QuantitativeDiscretizer"""
     quantitatives = [QuantitativeFeature(name="feature1"), QuantitativeFeature(name="feature2")]
     min_freq = 0.05
-    discretizer = QuantitativeDiscretizer(quantitatives=quantitatives, min_freq=min_freq)
+    discretizer = QuantitativeDiscretizer(features=quantitatives, min_freq=min_freq)
 
     data = {"feature1": [1, 2, 3, 4, 5], "feature2": [5.0, 4.0, 3.0, 2.0, 1.0]}
     df = pd.DataFrame(data)
@@ -229,7 +229,7 @@ def test_continuous_discretizer_fit():
     feature2 = QuantitativeFeature(name="feature2")
     quantitatives = [feature1, feature2]
     min_freq = 0.2
-    discretizer = QuantitativeDiscretizer(quantitatives=quantitatives, min_freq=min_freq)
+    discretizer = QuantitativeDiscretizer(features=quantitatives, min_freq=min_freq)
     y = pd.Series([0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0, 1])
 
     # Create a sample DataFrame
@@ -382,7 +382,7 @@ def test_quantitative_discretizer(x_train: pd.DataFrame, target: str):
     min_freq = 0.1
     features = Features(numericals=quantitatives)
 
-    discretizer = QuantitativeDiscretizer(quantitatives=features, min_freq=min_freq)
+    discretizer = QuantitativeDiscretizer(features=features, min_freq=min_freq)
     x_discretized = discretizer.fit_transform(x_train, x_train[target])
 
     assert not features("Discrete_Quantitative_lownan").values.contains(features("Discrete_Quantitative_lownan").nan), (

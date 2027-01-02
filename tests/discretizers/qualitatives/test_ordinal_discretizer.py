@@ -646,7 +646,7 @@ def test_ordinal_discretizer(x_train: pd.DataFrame, target: str) -> None:
     min_freq = 0.01
 
     # discretizing features
-    discretizer = OrdinalDiscretizer(ordinals=features, min_freq=min_freq, config=ProcessingConfig(copy=True))
+    discretizer = OrdinalDiscretizer(features=features, min_freq=min_freq, config=ProcessingConfig(copy=True))
     x_disc = discretizer.fit_transform(x_train, x_train[target])
 
     feature = "Qualitative_Ordinal"
@@ -683,7 +683,7 @@ def test_ordinal_discretizer(x_train: pd.DataFrame, target: str) -> None:
 
     # discretizing features
     features = Features(ordinals=ordinal_values)
-    discretizer = OrdinalDiscretizer(ordinals=features, min_freq=min_freq, config=ProcessingConfig(copy=True))
+    discretizer = OrdinalDiscretizer(features=features, min_freq=min_freq, config=ProcessingConfig(copy=True))
     discretizer.fit_transform(x_train, x_train[target])
 
     expected_ordinal_08 = {

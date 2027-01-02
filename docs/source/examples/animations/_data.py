@@ -89,7 +89,7 @@ def continuous_binary_frames() -> list[Frame]:
     # ----- Stage 2: real ContinuousDiscretizer.fit_transform() --------------
     df = pd.DataFrame({"Fare": fare})
     features = Features(numericals=["Fare"])
-    cd = ContinuousDiscretizer(quantitatives=features.quantitatives, min_freq=MIN_FREQ)
+    cd = ContinuousDiscretizer(features=features.quantitatives, min_freq=MIN_FREQ)
     transformed = cd.fit_transform(df)
     feature = features.quantitatives[0]
     counts = transformed["Fare"].value_counts(dropna=False)
@@ -358,7 +358,7 @@ def categorical_binary_frames() -> list[Frame]:
     # ---- Real fit_transform() so the final state matches the actual library --
     features = Features(categoricals=["Port"])
     cd = CategoricalDiscretizer(
-        categoricals=features.categoricals,
+        features=features.categoricals,
         min_freq=CAT_MIN_FREQ,
     )
     transformed = cd.fit_transform(df, y)
@@ -649,7 +649,7 @@ def ordinal_binary_frames() -> list[Frame]:
 
     # ---- Real fit_transform() so the final state matches the actual library --
     features = Features(ordinals={"AgeGroup": list(ORD_ORDER)})
-    od = OrdinalDiscretizer(ordinals=features.ordinals, min_freq=ORD_MIN_FREQ)
+    od = OrdinalDiscretizer(features=features.ordinals, min_freq=ORD_MIN_FREQ)
     od.fit_transform(df, y)
     feature = features.ordinals[0]
     # feature.content maps each kept modality to the list of raw modalities it
@@ -857,7 +857,7 @@ def quantitative_binary_frames() -> list[Frame]:
     # post-CD rare bins before OD absorbs them) ------------------------------
     df = pd.DataFrame({"Fare": fare})
     features_cd = Features(numericals=["Fare"])
-    cd = ContinuousDiscretizer(quantitatives=features_cd.quantitatives, min_freq=QD_MIN_FREQ)
+    cd = ContinuousDiscretizer(features=features_cd.quantitatives, min_freq=QD_MIN_FREQ)
     transformed_cd = cd.fit_transform(df.copy())
     feature_cd = features_cd.quantitatives[0]
     counts_cd = transformed_cd["Fare"].value_counts(dropna=False)
@@ -892,7 +892,7 @@ def quantitative_binary_frames() -> list[Frame]:
 
     # ----- Stage 4: full QuantitativeDiscretizer (CD + OD merge) ------------
     features_qd = Features(numericals=["Fare"])
-    qd = QuantitativeDiscretizer(quantitatives=features_qd.quantitatives, min_freq=QD_MIN_FREQ)
+    qd = QuantitativeDiscretizer(features=features_qd.quantitatives, min_freq=QD_MIN_FREQ)
     qd.fit(df.copy(), y)
     feature_qd = features_qd.quantitatives[0]
     transformed_qd = qd.transform(df.copy())
@@ -1324,7 +1324,7 @@ def combinations_binary_frames() -> list[TableFrame]:
 
     # ----- Real QD fit: the 6 ordered bins fed to the combination search ------
     features = Features(numericals=["Fare"])
-    qd = QuantitativeDiscretizer(quantitatives=features.quantitatives, min_freq=QD_MIN_FREQ)
+    qd = QuantitativeDiscretizer(features=features.quantitatives, min_freq=QD_MIN_FREQ)
     qd.fit(df.copy(), y)
     feature = features.quantitatives[0]
     transformed = qd.transform(df.copy())
@@ -1472,7 +1472,7 @@ def readme_binary_frames() -> list[HeroFrame]:
     # ----- Stage 1: real QuantitativeDiscretizer ------------------------------
     df = pd.DataFrame({"Age": age})
     features = Features(numericals=["Age"])
-    qd = QuantitativeDiscretizer(quantitatives=features.quantitatives, min_freq=HERO_MIN_FREQ)
+    qd = QuantitativeDiscretizer(features=features.quantitatives, min_freq=HERO_MIN_FREQ)
     qd.fit(df.copy(), y)
     feature = features.quantitatives[0]
     transformed = qd.transform(df.copy())

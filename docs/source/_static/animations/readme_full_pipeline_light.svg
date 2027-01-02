@@ -206,31 +206,31 @@ text { font-family: -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-ser
     <rect x="119.36" y="348.00" width="184.11" height="14.00" rx="2" fill="#9270CA" stroke="#374151" stroke-width="0.6"/>
     <rect x="305.47" y="348.00" width="131.56" height="14.00" rx="2" fill="#5AD8A6" stroke="#374151" stroke-width="0.6"/>
     <rect x="439.03" y="348.00" width="261.97" height="14.00" rx="2" fill="#6DC8EC" stroke="#374151" stroke-width="0.6"/>
-    <text class="tick-label" x="768.00" y="358.50" text-anchor="end">#1 &#183; 0.214</text>
+    <text class="tick-label" x="768.00" y="358.50" text-anchor="end">#1 &#183; 0.211</text>
     <rect x="33.00" y="374.00" width="84.36" height="14.00" rx="2" fill="#5B8FF9" stroke="#374151" stroke-width="0.6"/>
     <rect x="119.36" y="374.00" width="581.64" height="14.00" rx="2" fill="#9270CA" stroke="#374151" stroke-width="0.6"/>
-    <text class="tick-label" x="768.00" y="384.50" text-anchor="end">#2 &#183; 0.202</text>
+    <text class="tick-label" x="768.00" y="384.50" text-anchor="end">#2 &#183; 0.203</text>
     <rect x="33.00" y="400.00" width="84.36" height="14.00" rx="2" fill="#5B8FF9" stroke="#374151" stroke-width="0.6"/>
     <rect x="119.36" y="400.00" width="217.43" height="14.00" rx="2" fill="#9270CA" stroke="#374151" stroke-width="0.6"/>
     <rect x="338.79" y="400.00" width="98.24" height="14.00" rx="2" fill="#F6BD16" stroke="#374151" stroke-width="0.6"/>
     <rect x="439.03" y="400.00" width="261.97" height="14.00" rx="2" fill="#6DC8EC" stroke="#374151" stroke-width="0.6"/>
-    <text class="tick-label" x="768.00" y="410.50" text-anchor="end">#3 &#183; 0.200</text>
+    <text class="tick-label" x="768.00" y="410.50" text-anchor="end">#3 &#183; 0.197</text>
     <rect x="33.00" y="426.00" width="84.36" height="14.00" rx="2" fill="#5B8FF9" stroke="#374151" stroke-width="0.6"/>
     <rect x="119.36" y="426.00" width="154.24" height="14.00" rx="2" fill="#9270CA" stroke="#374151" stroke-width="0.6"/>
     <rect x="275.60" y="426.00" width="161.43" height="14.00" rx="2" fill="#5B8FF9" stroke="#374151" stroke-width="0.6"/>
     <rect x="439.03" y="426.00" width="261.97" height="14.00" rx="2" fill="#6DC8EC" stroke="#374151" stroke-width="0.6"/>
-    <text class="tick-label" x="768.00" y="436.50" text-anchor="end">#4 &#183; 0.200</text>
+    <text class="tick-label" x="768.00" y="436.50" text-anchor="end">#4 &#183; 0.197</text>
     <rect x="33.00" y="452.00" width="84.36" height="14.00" rx="2" fill="#5B8FF9" stroke="#374151" stroke-width="0.6"/>
     <rect x="119.36" y="452.00" width="78.33" height="14.00" rx="2" fill="#5AD8A6" stroke="#374151" stroke-width="0.6"/>
     <rect x="199.69" y="452.00" width="103.78" height="14.00" rx="2" fill="#9270CA" stroke="#374151" stroke-width="0.6"/>
     <rect x="305.47" y="452.00" width="131.56" height="14.00" rx="2" fill="#5AD8A6" stroke="#374151" stroke-width="0.6"/>
     <rect x="439.03" y="452.00" width="261.97" height="14.00" rx="2" fill="#6DC8EC" stroke="#374151" stroke-width="0.6"/>
-    <text class="tick-label" x="768.00" y="462.50" text-anchor="end">#5 &#183; 0.200</text>
+    <text class="tick-label" x="768.00" y="462.50" text-anchor="end">#5 &#183; 0.196</text>
   </g>
   <g class="stage stage-3">
     <text class="title" x="400.00" y="29.00" text-anchor="middle">Stage 3 / 4 &#8212; Best viable grouping selected</text>
     <rect x="658" y="12" width="110" height="22" rx="11" fill="#111827"/>
-    <text class="chip" x="713.00" y="27.00" text-anchor="middle">T = 0.214</text>
+    <text class="chip" x="713.00" y="27.00" text-anchor="middle">T = 0.211</text>
     <text class="callout" x="400.00" y="56.00" text-anchor="middle">The highest-T grouping that stays viable on a held-out dev set (min_freq + distinct target</text>
     <text class="callout" x="400.00" y="70.00" text-anchor="middle">rates) wins — gold cuts on the strip.</text>
     <rect x="32.50" y="232.21" width="85.36" height="15.79" rx="2" fill="#5B8FF9" stroke="#374151" stroke-width="0.6"/>
@@ -284,31 +284,31 @@ text { font-family: -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-ser
     <rect x="119.36" y="348.00" width="184.11" height="14.00" rx="2" fill="#9270CA" stroke="#374151" stroke-width="0.6"/>
     <rect x="305.47" y="348.00" width="131.56" height="14.00" rx="2" fill="#5AD8A6" stroke="#374151" stroke-width="0.6"/>
     <rect x="439.03" y="348.00" width="261.97" height="14.00" rx="2" fill="#6DC8EC" stroke="#374151" stroke-width="0.6"/>
-    <text class="tick-label" x="768.00" y="358.50" text-anchor="end">&#9733; #1 &#183; 0.214</text>
+    <text class="tick-label" x="768.00" y="358.50" text-anchor="end">&#9733; #1 &#183; 0.211</text>
     <rect x="33.00" y="374.00" width="84.36" height="14.00" rx="2" fill="#5B8FF9" stroke="#374151" stroke-width="0.6"/>
     <rect x="119.36" y="374.00" width="581.64" height="14.00" rx="2" fill="#9270CA" stroke="#374151" stroke-width="0.6"/>
-    <text class="tick-label" x="768.00" y="384.50" text-anchor="end">#2 &#183; 0.202</text>
+    <text class="tick-label" x="768.00" y="384.50" text-anchor="end">#2 &#183; 0.203</text>
     <rect x="33.00" y="400.00" width="84.36" height="14.00" rx="2" fill="#5B8FF9" stroke="#374151" stroke-width="0.6"/>
     <rect x="119.36" y="400.00" width="217.43" height="14.00" rx="2" fill="#9270CA" stroke="#374151" stroke-width="0.6"/>
     <rect x="338.79" y="400.00" width="98.24" height="14.00" rx="2" fill="#F6BD16" stroke="#374151" stroke-width="0.6"/>
     <rect x="439.03" y="400.00" width="261.97" height="14.00" rx="2" fill="#6DC8EC" stroke="#374151" stroke-width="0.6"/>
-    <text class="tick-label" x="768.00" y="410.50" text-anchor="end">#3 &#183; 0.200</text>
+    <text class="tick-label" x="768.00" y="410.50" text-anchor="end">#3 &#183; 0.197</text>
     <rect x="33.00" y="426.00" width="84.36" height="14.00" rx="2" fill="#5B8FF9" stroke="#374151" stroke-width="0.6"/>
     <rect x="119.36" y="426.00" width="154.24" height="14.00" rx="2" fill="#9270CA" stroke="#374151" stroke-width="0.6"/>
     <rect x="275.60" y="426.00" width="161.43" height="14.00" rx="2" fill="#5B8FF9" stroke="#374151" stroke-width="0.6"/>
     <rect x="439.03" y="426.00" width="261.97" height="14.00" rx="2" fill="#6DC8EC" stroke="#374151" stroke-width="0.6"/>
-    <text class="tick-label" x="768.00" y="436.50" text-anchor="end">#4 &#183; 0.200</text>
+    <text class="tick-label" x="768.00" y="436.50" text-anchor="end">#4 &#183; 0.197</text>
     <rect x="33.00" y="452.00" width="84.36" height="14.00" rx="2" fill="#5B8FF9" stroke="#374151" stroke-width="0.6"/>
     <rect x="119.36" y="452.00" width="78.33" height="14.00" rx="2" fill="#5AD8A6" stroke="#374151" stroke-width="0.6"/>
     <rect x="199.69" y="452.00" width="103.78" height="14.00" rx="2" fill="#9270CA" stroke="#374151" stroke-width="0.6"/>
     <rect x="305.47" y="452.00" width="131.56" height="14.00" rx="2" fill="#5AD8A6" stroke="#374151" stroke-width="0.6"/>
     <rect x="439.03" y="452.00" width="261.97" height="14.00" rx="2" fill="#6DC8EC" stroke="#374151" stroke-width="0.6"/>
-    <text class="tick-label" x="768.00" y="462.50" text-anchor="end">#5 &#183; 0.200</text>
+    <text class="tick-label" x="768.00" y="462.50" text-anchor="end">#5 &#183; 0.196</text>
   </g>
   <g class="stage stage-4">
     <text class="title" x="400.00" y="29.00" text-anchor="middle">Stage 4 / 4 &#8212; Carved feature</text>
     <rect x="658" y="12" width="110" height="22" rx="11" fill="#111827"/>
-    <text class="chip" x="713.00" y="27.00" text-anchor="middle">T = 0.214</text>
+    <text class="chip" x="713.00" y="27.00" text-anchor="middle">T = 0.211</text>
     <text class="callout" x="400.00" y="56.00" text-anchor="middle">4 interpretable buckets capture the non-monotone age–survival risk — ready for scorecards, WOE</text>
     <text class="callout" x="400.00" y="70.00" text-anchor="middle">or one-hot encoding.</text>
     <rect x="32.50" y="232.21" width="85.36" height="15.79" rx="2" fill="#5B8FF9" stroke="#374151" stroke-width="0.6"/>
@@ -337,6 +337,6 @@ text { font-family: -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-ser
     <rect x="119.36" y="348.00" width="184.11" height="14.00" rx="2" fill="#9270CA" stroke="#374151" stroke-width="0.6"/>
     <rect x="305.47" y="348.00" width="131.56" height="14.00" rx="2" fill="#5AD8A6" stroke="#374151" stroke-width="0.6"/>
     <rect x="439.03" y="348.00" width="261.97" height="14.00" rx="2" fill="#6DC8EC" stroke="#374151" stroke-width="0.6"/>
-    <text class="tick-label" x="768.00" y="358.50" text-anchor="end">&#9733; #1 &#183; 0.214</text>
+    <text class="tick-label" x="768.00" y="358.50" text-anchor="end">&#9733; #1 &#183; 0.211</text>
   </g>
 </svg>
