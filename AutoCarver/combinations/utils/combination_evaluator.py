@@ -723,7 +723,7 @@ class CombinationEvaluator(ABC, Generic[XAgg]):
         )
         return False
 
-    def _search_escalating(self, run_dp: Callable[[int], Iterator[Partition] | list[dict]]) -> dict | None:
+    def _search_escalating(self, run_dp: Callable[[int], Iterator[Partition]]) -> dict | None:
         """DP → viability walk with ×4 ``top_k`` escalation (non-NaN path).
 
         ``run_dp(top_k)`` yields the top-K scored partitions (metric-desc), found as
@@ -737,12 +737,8 @@ class CombinationEvaluator(ABC, Generic[XAgg]):
         top_k = self.dp_top_k_initial
         walked = 0
         while True:
-            found = run_dp(top_k)
-            if isinstance(found, list):  # searches that do not find partitions one at a time yet
-                viable, walked = self._walk_for_viable(found, start=walked)  # type: ignore
-            else:
-                viable, n_new = self._walk_partitions(itertools.islice(found, walked, None))
-                walked += n_new
+            viable, n_new = self._walk_partitions(itertools.islice(run_dp(top_k), walked, None))
+            walked += n_new
             if viable is not None:
                 return viable
             if walked < top_k:
@@ -867,34 +863,6 @@ class CombinationEvaluator(ABC, Generic[XAgg]):
             return self.target_rate._compute(xagg).to_numpy(dtype=float), sums.sum(axis=1)  # type: ignore
 
         return GroupedSample(sample.values, has_nan_row, rates_and_counts)
-
-    def _walk_for_viable(self, associations: list[dict], start: int) -> tuple[dict | None, int]:
-        """Walk ``associations[start:]`` for the first viable combination.
-
-        Inlined version of :meth:`_get_viable_combination` that supports
-        resuming from a checkpoint (``start``) — used by the progressive
-        top-K loop in the subclasses' ``_get_best_combination_non_nan``.
-        ``_test_viability_train`` lazily rebuilds the heavy xagg via
-        ``_grouper`` on first access, so DP entries (which don't carry
-        ``xagg``) work transparently.
-
-        Returns
-        -------
-        (viable, walked) : tuple
-            ``viable`` is the first viable combination found, or ``None``.
-            ``walked`` is the next index to resume from on a follow-up call;
-            equals ``len(associations)`` when no viable was found in this slice.
-        """
-        i = start
-        while i < len(associations):
-            combination = associations[i]
-            test_results = self._test_viability_train(combination)
-            test_results = self._test_robustness(test_results, combination)
-            self._historize_combination(combination, test_results)
-            if test_results[Keys.VIABLE.value]:
-                return combination, i + 1
-            i += 1
-        return None, i
 
     @abstractmethod
     def _grouper(self, xagg: AggregatedSample, groupby: dict[str, str]) -> XAgg:
