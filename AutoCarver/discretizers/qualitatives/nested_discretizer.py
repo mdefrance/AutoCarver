@@ -14,6 +14,7 @@ import pandas as pd
 
 from AutoCarver.discretizers.qualitatives.categorical_discretizer import (
     map_y_level_scores,
+    series_ca_order,
     series_target_rate,
 )
 from AutoCarver.discretizers.utils.base_discretizer import BaseDiscretizer, ProcessingConfig, Sample
@@ -238,7 +239,9 @@ class NestedDiscretizer(BaseDiscretizer):
         # scoring y levels when a scale was resolved (e.g. train ridits from OrdinalCarver)
         if self.config["y_level_scores"] is not None:
             y = map_y_level_scores(y, self.config["y_level_scores"], self.__name__)
-        target_rates = X[self.features.versions].apply(series_target_rate, y=y, axis=0)
+        # an unordered (multiclass) target has no mean to sort by
+        sorter = series_target_rate if pd.api.types.is_numeric_dtype(y) else series_ca_order
+        target_rates = X[self.features.versions].apply(sorter, y=y, axis=0)
         self.features.update(
             {feature: list(sorted_values) for feature, sorted_values in target_rates.items()},
             sorted_values=True,
