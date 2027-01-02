@@ -14,6 +14,7 @@ from scipy.stats import kruskal, rankdata, tiecorrect
 
 from AutoCarver.combinations.continuous.continuous_target_rates import ContinuousTargetRate, TargetMean, TargetMedian
 from AutoCarver.combinations.utils.batch_testing import GroupedSample
+from AutoCarver.combinations.utils.bic import BicCombinationEvaluator
 from AutoCarver.combinations.utils.combination_evaluator import AggregatedSample, CombinationEvaluator
 from AutoCarver.combinations.utils.combinations import combination_formatter
 from AutoCarver.combinations.utils.dp import (
@@ -437,10 +438,38 @@ class KruskalCombinations(ContinuousCombinationEvaluator):
     :func:`scipy.stats.kruskal` — bit-exact agreement pinned by parity tests.
 
     Ranks are not sensitive to extreme values, but target means are: the viability tests
-    compare them with the target capped at its 1% and 99% train quantiles.
+    compare them with the target capped at its 1% and 99% train quantiles, as
+    :class:`BicContinuousCombinations` does.
     """
 
     sort_by = "kruskal"
+
+
+class BicContinuousCombinations(BicCombinationEvaluator, ContinuousCombinationEvaluator):
+    """BIC based combination evaluation toolkit for a continuous target.
+
+    See :ref:`BicCombinations`. Compares means (squared error), when
+    :class:`KruskalCombinations` compares ranks. So that a few extreme values do not
+    decide the groups, the target is capped at its 1% and 99% train quantiles, for the
+    ranking and for the viability tests on target means (train, dev and folds). The target
+    means shown to the user use the raw values. Viability tests with :class:`TargetMedian`
+    use the raw values as well: extreme values do not move a median.
+    """
+
+    def _bounded(self, xagg: AggregatedSample | pd.Series | pd.DataFrame, labels: list) -> pd.Series:
+        """Caps the target at its 1% and 99% quantiles over ``labels``."""
+        wanted = set(labels)
+        values = {
+            label: np.asarray(v, dtype=float)
+            for label, v in zip(xagg.index, xagg.values, strict=True)
+            if label in wanted and isinstance(v, list)
+        }
+        limits = self._limits(np.concatenate([*values.values(), np.zeros(0)]))
+        return pd.Series({label: v.clip(*limits) for label, v in values.items()}, dtype=object)
+
+    def _cache_modality_stats(self) -> None:
+        # the BIC mixin comes first and does nothing for the other targets
+        ContinuousCombinationEvaluator._cache_modality_stats(self)
 
 
 # ---------------------------------------------------------------------------
