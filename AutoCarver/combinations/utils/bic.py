@@ -32,9 +32,6 @@ class BicCombinationEvaluator(CombinationEvaluator, ABC):
     # the gain is signed: a negative one is worse than no split
     rank_by_magnitude = False
 
-    def _fit_target_rate(self) -> None:
-        """Fixes what the target rate needs before any combination is tested."""
-
     def _cache_modality_stats(self) -> None:
         """Refreshes the per-modality statistics used by faster viability tests."""
 
