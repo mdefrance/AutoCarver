@@ -233,7 +233,8 @@ class BaseCarver(BaseDiscretizer, ABC):
                 f"[{self.__name__}] {type(combination_evaluator).__name__} is not suited for "
                 f"{self._target_kind}. Choose from: {self._evaluator_choices}."
             )
-        return combination_evaluator
+        # the carver changes its evaluator: the one passed in is left as is, and can be reused
+        return deepcopy(combination_evaluator)
 
     @extend_docstring(BaseDiscretizer.__init__, exclude=["min_freq", "config"])
     def __init__(

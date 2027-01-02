@@ -1,9 +1,10 @@
+import inspect
 import json
 from abc import ABC
 from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Self, TypedDict
+from typing import Any, Self, TypedDict
 
 import numpy as np
 import pandas as pd
@@ -198,6 +199,32 @@ class BaseDiscretizer(ABC, BaseEstimator, TransformerMixin):
 
     # values of the options left out of ``config``; BaseCarver overrides some
     _default_config: ProcessingConfig = _DEFAULT_CONFIG
+
+    # arguments of the constructor, as given
+    _init_params: dict[str, Any]
+
+    def __new__(cls, *args, **kwargs) -> Self:
+        """Keeps the arguments as given: :func:`sklearn.base.clone` needs them back untouched."""
+        instance = super().__new__(cls)
+        # partial: copy and pickle create the instance without arguments, then restore its state
+        bound = inspect.signature(cls.__init__).bind_partial(instance, *args, **kwargs)
+        bound.apply_defaults()
+        instance._init_params = {name: value for name, value in bound.arguments.items() if name != "self"}
+        return instance
+
+    def get_params(self, deep: bool = True) -> dict[str, Any]:
+        """Arguments of the constructor, as given (``deep`` is unused: none of them is an estimator)."""
+        _ = deep
+        return dict(self._init_params)
+
+    def set_params(self, **params) -> Self:
+        """Changes some arguments of the constructor. The instance goes back to its unfitted state."""
+        unknown = sorted(set(params) - set(self._init_params))
+        if unknown:
+            raise ValueError(f"[{self.__name__}] Invalid parameters {unknown}. Choose from: {list(self._init_params)}.")
+        self._init_params.update(params)
+        self.__init__(**self._init_params)
+        return self
 
     def __init__(
         self,
