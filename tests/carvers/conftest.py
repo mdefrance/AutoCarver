@@ -1,6 +1,8 @@
 """Defines fixtures for carvers pytests"""
 
-from pytest import FixtureRequest, fixture
+from pytest import FixtureRequest, MonkeyPatch, fixture
+
+from AutoCarver.carvers.utils.base_carver import BaseCarver
 
 
 @fixture
@@ -117,3 +119,13 @@ def sort_by(request: FixtureRequest) -> str:
 @fixture(scope="module", params=[True, False])
 def copy(request: FixtureRequest) -> bool:
     return request.param
+
+
+@fixture
+def without_signal_test(monkeypatch: MonkeyPatch) -> None:
+    """Defaults ``signal_alpha`` to ``None``, for tests of the search itself on random targets.
+
+    Their features carry no signal on purpose or by construction: the test would drop them
+    before the code under test runs.
+    """
+    monkeypatch.setitem(BaseCarver._default_config, "signal_alpha", None)

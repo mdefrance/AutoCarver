@@ -73,6 +73,9 @@ class TargetRate(ABC, Generic[XAgg]):
             }
         )
 
+    def fit_reference(self, raw_xagg: XAgg) -> None:
+        """Fits any per-feature state from the raw train aggregation (no-op when stateless)."""
+
     def reference_to_json(self) -> dict | None:
         """JSON-safe snapshot of any per-feature state this rate was fit on.
 

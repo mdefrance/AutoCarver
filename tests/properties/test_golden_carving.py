@@ -60,7 +60,8 @@ def test_golden_carving(carver_cls, target):
     y = _target(target, X, rng)
 
     features = Features(categoricals=["cat_a", "cat_b"], numericals=["num_a", "num_b"])
-    carver = carver_cls(features, min_freq=0.05, max_n_mod=5)
+    # cat_b is noise: skipping the signal test keeps its search in the snapshot
+    carver = carver_cls(features, min_freq=0.05, max_n_mod=5, config={"signal_alpha": None})
     carver.fit(X, y)
 
     summary = carver.summary

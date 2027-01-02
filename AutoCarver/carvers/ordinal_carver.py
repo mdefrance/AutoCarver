@@ -163,7 +163,7 @@ class OrdinalCarver(BaseCarver):
         """
         target_rate = self.combination_evaluator.target_rate
         if isinstance(target_rate, OrdinalTargetRate):
-            target_rate.fit_reference(xagg)  # type: ignore
+            target_rate.fit_reference(xagg)
 
 
 def _target_rate_from_scale(target_scale: Literal["ridit", "level"] | dict, name: str) -> OrdinalTargetRate:

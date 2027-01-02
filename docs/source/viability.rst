@@ -12,6 +12,9 @@ groupings which are over-fit, degenerate, or driven by sampling noise. The
 :ref:`top-K DP search <DPTopK>` walks candidates in metric-descending order and
 the **first** one that is viable on both the train and dev samples wins.
 
+Features showing no association with the target are dropped before this search, by the
+:ref:`signal test <SignalTest>`.
+
 The filter bundles three independent tests:
 
 * :ref:`Minimum-frequency <MinFreqViability>` — every grouped modality is
@@ -49,6 +52,54 @@ surfaces in :attr:`~AutoCarver.BinaryCarver.history` and ``dropped_reason``.
 .. autofunction:: AutoCarver.combinations.utils.testing.test_viability
 
 .. autofunction:: AutoCarver.combinations.utils.testing.is_viable
+
+
+.. _SignalTest:
+
+Signal test (before the search)
+-------------------------------
+
+The vetoes above judge one grouping at a time. On a feature with no link to the
+target, the search walks up to thousands of candidates, and one of them ends up
+passing every veto by luck. Carvers therefore first ask a single question per
+feature: **does it carry any signal at all?** Features that fail are dropped
+without a search.
+
+**On train**, the best grouping of a noise feature always looks associated with the
+target, because it is the best of many. The test accounts for it by shuffling the
+target 499 times and redoing the whole search each time: the p-value is the share of
+shuffles whose best grouping does at least as well as the real one. Groupings are
+compared on the bias-corrected scale of :ref:`Tschuprow's T <DPChi2>`, using
+Pearson's :math:`\chi^2` (binary and multiclass targets) or Kruskal-Wallis' H (ordinal
+and continuous ones). Modalities of categorical features are sorted by target rate
+before the search, so they are sorted again on every shuffle.
+
+**On dev**, one directional question is enough: do observations falling in groups
+with a high target rate on train also have a high target on dev?
+
+Both answers are combined as z-scores weighted by sample size (weighted Stouffer
+method), so a weak signal seen on both samples is kept where either sample alone
+would be inconclusive:
+
+.. math::
+
+    z = \frac{\sqrt{n_{\text{train}}}\, z_{\text{train}} + \sqrt{n_{\text{dev}}}\, z_{\text{dev}}}
+             {\sqrt{n_{\text{train}} + n_{\text{dev}}}}
+
+Without a dev sample, the train test is used alone. ``cv`` folds are not used: they
+are made of the same rows as train.
+
+**Tuning.** Set via ``config={"signal_alpha": ...}`` (default ``0.05``, i.e. about 5%
+of noise features pass this test). On small samples, weak but real signals can be dropped:
+raise it (e.g. ``0.2``) to keep more of them, at the cost of more noise. ``None``
+skips the test.
+
+The approach follows conditional inference trees (Hothorn, Hornik and Zeileis,
+"Unbiased Recursive Partitioning: A Conditional Inference Framework", 2006), which also
+test a feature before searching its splits, and the literature on maximally selected
+statistics (Hothorn and Zeileis, "Generalized Maximally Selected Statistics", 2008).
+
+.. autofunction:: AutoCarver.combinations.utils.significance.signal_p_value
 
 
 .. _CVViability:
