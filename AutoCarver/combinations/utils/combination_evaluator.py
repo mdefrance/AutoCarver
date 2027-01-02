@@ -19,6 +19,7 @@ from AutoCarver.combinations.utils.batch_testing import (
     GroupedSample,
     Outcomes,
     RejectedPartitions,
+    by_shape,
 )
 from AutoCarver.combinations.utils.combinations import (
     combination_formatter,
@@ -27,7 +28,7 @@ from AutoCarver.combinations.utils.combinations import (
     order_apply_combination,
     xagg_apply_combination,
 )
-from AutoCarver.combinations.utils.dp import Partition, sort_key
+from AutoCarver.combinations.utils.dp import Partition, nan_fanout, sort_key
 from AutoCarver.combinations.utils.significance import signal_p_value
 from AutoCarver.combinations.utils.target_rate import TargetRate, XAgg
 from AutoCarver.combinations.utils.testing import Keys, Messages, is_viable, test_viability
@@ -748,6 +749,42 @@ class CombinationEvaluator(ABC, Generic[XAgg]):
                 return None  # DP exhausted every consecutive partition; no viable exists
             if not self._escalation_allowed():
                 return None
+            top_k *= 4
+
+    def _search_nan_fanout(
+        self,
+        run_dp: Callable[[int], Iterator[Partition]],
+        labels: list,
+        score_groups: Callable[[np.ndarray], list[dict]],
+        table: np.ndarray,
+    ) -> dict | None:
+        """Best viable placement of the missing values around the top-K partitions.
+
+        ``run_dp(top_k)`` yields the scored partitions of the non-missing ``labels``,
+        ``table`` holds the statistics of each label, then of missing values, and
+        ``score_groups`` computes the metrics of partitions from their summed statistics
+        (one row per group, partitions first). Combinations carried over from a smaller
+        ``top_k`` are not re-tested. ``top_k`` grows ×4 until a robust variant is found,
+        the DP is exhausted, or escalation is disabled.
+        """
+        if self.sort_by is None:
+            raise RuntimeError(f"[{self.__name__}] sort_by is not populated")
+        sample = GroupedSample(table, True, None)  # type: ignore
+        sort_by, nan = self.sort_by, self.feature.nan
+        historized: set[tuple] = set()
+        top_k = self.dp_top_k_initial
+        while True:
+            base_partitions = list(run_dp(top_k))
+            variants = nan_fanout(base_partitions, labels, nan, self.max_n_mod)
+            for positions, bounds, nan_groups in by_shape(variants):
+                metrics = score_groups(sample.sums(bounds, nan_groups))
+                for position, values in zip(positions.tolist(), metrics):
+                    variants[position] = variants[position]._replace(metrics=values)
+            variants.sort(key=lambda variant: sort_key(variant.metrics[sort_by]), reverse=True)
+            variants.sort(key=lambda variant: self._rank_key(variant.metrics[sort_by]), reverse=True)
+            viable, _ = self._walk_partitions(not_seen(variants, historized))
+            if viable is not None or len(base_partitions) < top_k or not self._escalation_allowed():
+                return viable
             top_k *= 4
 
     def _search_escalating_nan(self, run_round: Callable[[int], tuple[list[dict], int]]) -> dict | None:

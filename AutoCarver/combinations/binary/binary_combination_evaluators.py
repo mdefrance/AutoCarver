@@ -13,7 +13,6 @@ from AutoCarver.combinations.utils.dp import (
     Partition,
     build_group_assignment,
     chi2_partitions,
-    score_nan_variants,
 )
 from AutoCarver.combinations.utils.target_rate import TargetRate
 from AutoCarver.features import GroupedList
@@ -245,60 +244,31 @@ class BinaryCombinationEvaluator(CombinationEvaluator[pd.DataFrame], ABC):
         # Full per-modality (n0, n1) — nan row is in xagg because
         # _apply_best_combination on the non-nan winner rebuilt it from raw.
         raw_xagg = self.samples.train.xagg
-        n0_per_mod = raw_xagg.iloc[:, 0].to_numpy(dtype=float)
-        n1_per_mod = raw_xagg.iloc[:, 1].to_numpy(dtype=float)
-        n_obs = float(n0_per_mod.sum() + n1_per_mod.sum())
-        mod_to_pos: dict = {m: i for i, m in enumerate(raw_xagg.index)}
-        n_mod = len(mod_to_pos)
-        tol = 1e-10
-
-        # Non-nan subset, aligned to raw_labels order, for the base DP.
         non_nan_index = list(raw_labels)
-        n0_non_nan = np.fromiter(
-            (n0_per_mod[mod_to_pos[m]] for m in non_nan_index),
-            dtype=float,
-            count=len(non_nan_index),
-        )
-        n1_non_nan = np.fromiter(
-            (n1_per_mod[mod_to_pos[m]] for m in non_nan_index),
-            dtype=float,
-            count=len(non_nan_index),
-        )
+        table = raw_xagg.reindex([*non_nan_index, nan_label]).to_numpy(dtype=float)
+        n_obs, tol = float(table.sum()), 1e-10
 
-        def _run_round(top_k: int) -> tuple[list[dict], int]:
-            base_partitions = _top_k_partitions_chi2_dp(
-                n0_non_nan,
-                n1_non_nan,
+        def score_groups(tables: np.ndarray) -> list[dict]:
+            metrics = []
+            for chi2 in _chi2_pearson_batch(tables + tol).tolist():
+                cramerv, tschuprowt = cramerv_tschuprowt(chi2, n_obs, tables.shape[1], 2, tol=tol)
+                metrics.append({"cramerv": cramerv, "tschuprowt": tschuprowt})
+            return metrics
+
+        viable = self._search_nan_fanout(
+            lambda top_k: _chi2_partitions(
+                table[:-1, 0],
+                table[:-1, 1],
                 max_n_mod=self.max_n_mod,
                 raw_index=non_nan_index,
                 sort_by=self.sort_by,
                 top_k=top_k,
                 tol=tol,
-            )
-
-            def _scorer(index_to_groupby: dict) -> dict:
-                cv, tt = _chi2_assoc_for_combination(
-                    n0_per_mod=n0_per_mod,
-                    n1_per_mod=n1_per_mod,
-                    n_obs=n_obs,
-                    mod_to_pos=mod_to_pos,
-                    n_mod=n_mod,
-                    index_to_groupby=index_to_groupby,
-                    tol=tol,
-                )
-                return {"cramerv": cv, "tschuprowt": tt}
-
-            scored = score_nan_variants(
-                base_partitions=base_partitions,
-                nan_label=nan_label,
-                raw_labels=non_nan_index,
-                max_n_mod=self.max_n_mod,
-                scorer=_scorer,
-                sort_by=self.sort_by,
-            )
-            return scored, len(base_partitions)
-
-        viable = self._search_escalating_nan(_run_round)
+            ),
+            non_nan_index,
+            score_groups,
+            table,
+        )
         self._apply_best_combination(viable)
         return viable
 
@@ -325,6 +295,19 @@ class CramervCombinations(BinaryCombinationEvaluator):
     """
 
     sort_by = "cramerv"
+
+
+# ---------------------------------------------------------------------------
+# Closed-form chi^2 helpers (binary / 2-column contingency tables)
+# ---------------------------------------------------------------------------
+
+
+def _chi2_pearson_batch(observed: np.ndarray) -> np.ndarray:
+    """Pearson chi² of each ``(n_groups, 2)`` table of a batch, as :func:`~AutoCarver.stats.chi2.pearson_chi2`."""
+    flat = (len(observed), -1)
+    totals = observed.reshape(flat).sum(axis=1)[:, None, None]
+    expected = observed.sum(axis=2, keepdims=True) * observed.sum(axis=1, keepdims=True) / totals
+    return ((observed - expected) ** 2 / expected).reshape(flat).sum(axis=1)
 
 
 # ---------------------------------------------------------------------------
