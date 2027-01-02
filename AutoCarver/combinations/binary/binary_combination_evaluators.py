@@ -1,6 +1,7 @@
 """Module for binary combination evaluators."""
 
 from abc import ABC
+from collections.abc import Iterator
 
 import numpy as np
 import pandas as pd
@@ -8,12 +9,11 @@ from scipy.stats import chi2_contingency
 
 from AutoCarver.combinations.binary.binary_target_rates import BinaryTargetRate, OddsRatio, TargetMean, Woe
 from AutoCarver.combinations.utils.combination_evaluator import AggregatedSample, CombinationEvaluator
-from AutoCarver.combinations.utils.combinations import combination_formatter
 from AutoCarver.combinations.utils.dp import (
+    Partition,
     build_group_assignment,
+    chi2_partitions,
     score_nan_variants,
-    splits_to_combination,
-    top_k_partitions,
 )
 from AutoCarver.combinations.utils.target_rate import TargetRate
 from AutoCarver.features import GroupedList
@@ -184,7 +184,7 @@ class BinaryCombinationEvaluator(CombinationEvaluator[pd.DataFrame], ABC):
 
         # Progressive top-K with ×4 growth (shared driver). See docstring.
         viable = self._search_escalating(
-            lambda top_k: _top_k_partitions_chi2_dp(
+            lambda top_k: _chi2_partitions(
                 n0_per_mod,
                 n1_per_mod,
                 max_n_mod=self.max_n_mod,
@@ -368,7 +368,7 @@ def _chi2_assoc_for_combination(
     return cramerv_tschuprowt(chi2, n_obs, n_groups, 2, tol=tol)
 
 
-def _top_k_partitions_chi2_dp(  # noqa: C901
+def _chi2_partitions(
     n0_per_mod: np.ndarray,
     n1_per_mod: np.ndarray,
     *,
@@ -377,92 +377,17 @@ def _top_k_partitions_chi2_dp(  # noqa: C901
     sort_by: str = "tschuprowt",
     top_k: int = 1000,
     tol: float = 1e-10,
-) -> list[dict]:
-    """Top-K consecutive-segmentation partitions ranked by a chi²-derived metric.
+) -> Iterator[Partition]:
+    """Top-K consecutive partitions ranked by a chi²-derived metric, found as they are asked for.
 
-    Binary analogue of
-    :func:`AutoCarver.combinations.continuous.continuous_combination_evaluators._top_k_partitions_kruskal_dp`.
-
-    The per-segment chi² cell contribution
-
-    .. math::
-
-        c_g = (n_{0,g} + \\tau - E_{0,g})^2 / E_{0,g}
-              + (n_{1,g} + \\tau - E_{1,g})^2 / E_{1,g}
-
-    (no Yates correction, even with 2 groups) is
-    additive across groups **given a fixed number of groups k**: the column
-    marginals ``C[c] = N_c + k·τ`` and total ``N = N₀ + N₁ + 2k·τ`` depend
-    only on ``k``, not on the split positions. So we run a separate interval-DP
-    per ``k ∈ [2, K]`` and merge.
-
-    Returns a list of ``{combination, index_to_groupby, cramerv, tschuprowt}``
-    sorted by ``sort_by`` desc — mirrors the yield shape of
-    :meth:`_compute_associations` so it drops into the streaming pipeline.
-
-    Complexity: O(K² · n_mod² · top_k · log top_k). Independent of the
-    combination count (about 3.9 M at ``n_mod=40, max_n_mod=7``).
-
-    Edge cases (mirror :func:`_chi2_assoc_for_combination`):
-
-    * ``max_n_mod < 2`` or ``n_mod < 2``: returns ``[]``.
-    * ``sort_by`` must be ``"cramerv"`` or ``"tschuprowt"``.
+    See :func:`~AutoCarver.combinations.utils.dp.chi2_partitions`. No Yates correction, even with
+    2 groups. Empty when ``max_n_mod < 2`` or with a single modality.
     """
-    if sort_by not in ("cramerv", "tschuprowt"):
-        raise ValueError(f"sort_by must be 'cramerv' or 'tschuprowt', got {sort_by!r}")
+    table = np.column_stack([n0_per_mod, n1_per_mod]).astype(float)
+    keep = np.arange(len(raw_index))
+    return chi2_partitions(table, raw_index, keep, max_n_mod=max_n_mod, sort_by=sort_by, top_k=top_k, tol=tol)
 
-    n_mod = len(raw_index)
-    K = min(max_n_mod, n_mod)
-    if K < 2:
-        return []
 
-    n0_prefix = np.concatenate([[0.0], np.cumsum(n0_per_mod.astype(np.float64))])
-    n1_prefix = np.concatenate([[0.0], np.cumsum(n1_per_mod.astype(np.float64))])
-    N0_total = float(n0_prefix[-1])
-    N1_total = float(n1_prefix[-1])
-    n_obs = N0_total + N1_total
-
-    # Collected across all k: (sort_key, cramerv_q, tschuprowt_q, splits)
-    all_entries: list[tuple[float, float, float, tuple[int, ...]]] = []
-
-    for k_groups in range(2, K + 1):
-        C0 = N0_total + k_groups * tol
-        C1 = N1_total + k_groups * tol
-        N_with_tol = N0_total + N1_total + 2.0 * k_groups * tol
-
-        def seg_cost(i: int, j: int, _C0: float = C0, _C1: float = C1, _N: float = N_with_tol) -> float:
-            obs0 = (n0_prefix[j] - n0_prefix[i]) + tol
-            obs1 = (n1_prefix[j] - n1_prefix[i]) + tol
-            R = obs0 + obs1
-            E0 = R * _C0 / _N
-            E1 = R * _C1 / _N
-            return (obs0 - E0) ** 2 / E0 + (obs1 - E1) ** 2 / E1
-
-        # Only the final row (k == k_groups) is used: rebuilding the DP per k_groups
-        # is required because C0/C1/N depend on k_groups (see docstring).
-        entries = top_k_partitions(n_mod=n_mod, cap=k_groups, seg_cost=seg_cost, top_k=top_k, maximize=True)
-
-        # Translate chi² → bias-corrected cramerv / tschuprowt (quantised) through the same
-        # helper as :func:`_chi2_assoc_for_combination`, so the two match cell-for-cell.
-        for k, chi2, splits in entries:
-            if k != k_groups:
-                continue
-            cramerv_q, tt_q = cramerv_tschuprowt(chi2, n_obs, k_groups, 2, tol=tol)
-            sort_key = tt_q if sort_by == "tschuprowt" else cramerv_q
-            all_entries.append((sort_key, cramerv_q, tt_q, splits))
-
-    all_entries.sort(key=lambda x: x[0], reverse=True)
-    all_entries = all_entries[:top_k]
-
-    out: list[dict] = []
-    for _, cv, tt, splits in all_entries:
-        combination = splits_to_combination(splits, raw_index)
-        out.append(
-            {
-                "combination": combination,
-                "index_to_groupby": combination_formatter(combination),
-                "cramerv": float(cv),
-                "tschuprowt": float(tt),
-            }
-        )
-    return out
+def _top_k_partitions_chi2_dp(n0_per_mod: np.ndarray, n1_per_mod: np.ndarray, **kwargs) -> list[dict]:
+    """:func:`_chi2_partitions` as a list of ``{combination, index_to_groupby, cramerv, tschuprowt}``."""
+    return [partition.to_dict() for partition in _chi2_partitions(n0_per_mod, n1_per_mod, **kwargs)]

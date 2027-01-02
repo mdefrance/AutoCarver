@@ -1,10 +1,15 @@
 """Lazy search of the best partitions, batched viability tests and what they rely on."""
 
 import itertools
+import pickle
 
 import numpy as np
+import pandas as pd
 import pytest
 
+from AutoCarver import BinaryCarver, Features
+from AutoCarver.combinations import TschuprowtCombinations
+from AutoCarver.combinations.binary.binary_target_rates import TargetMean
 from AutoCarver.combinations.utils.dp import BestPartitions, exclude_empty_segments
 
 
@@ -47,3 +52,39 @@ def test_missing_values_are_tried_in_each_group_and_alone(seed: int) -> None:
         assert {(splits, nan_group): cost for cost, splits, nan_group in found} == expected
         totals = [cost for cost, _, _ in found]
         assert len(found) == len(expected) and totals == sorted(totals, reverse=True)
+
+
+def _sample(seed: int, n: int = 600) -> tuple[pd.DataFrame, pd.Series]:
+    rng = np.random.default_rng(seed)
+    x = rng.normal(size=n)
+    y = pd.Series((x + rng.normal(size=n) * 3 > 0).astype(int), name="y")
+    return pd.DataFrame({"x": np.where(rng.random(n) < 0.1, np.nan, x)}), y
+
+
+@pytest.mark.parametrize("evaluator", [TschuprowtCombinations])
+@pytest.mark.parametrize("cv", [0, 3])
+def test_batched_viability_tests_give_the_history_of_one_by_one_tests(evaluator, cv: int) -> None:
+    class SameRate(TargetMean):
+        """Unknown to the library: its partitions are tested one by one."""
+
+    (X, y), (X_dev, y_dev) = _sample(0), _sample(1)
+    y_dev = 1 - y_dev  # opposite signal: most partitions are rejected
+    histories = []
+    for rate in (TargetMean, SameRate):
+        config = {"signal_alpha": None}
+        carver = BinaryCarver(
+            Features(numericals=["x"]), 0.2, combination_evaluator=evaluator(target_rate=rate()), config=config
+        )
+        carver.fit(X, y, X_dev=X_dev, y_dev=y_dev, cv=cv)
+        histories.append([feature._history for feature in [*carver.features, *carver.dropped_features]])
+    assert len(histories[0][0]) > 20
+    assert repr(histories[0]) == repr(histories[1])
+
+
+def test_history_not_read_yet_survives_pickling() -> None:
+    X, y = _sample(0)
+    carver = BinaryCarver(Features(numericals=["x"]), 0.1, config={"signal_alpha": None})
+    carver.fit(X, y, X_dev=_sample(1)[0], y_dev=_sample(1)[1])
+    feature = [*carver.features, *carver.dropped_features][0]
+    copied = pickle.loads(pickle.dumps(feature))
+    assert repr(copied._history) == repr(feature._history)
