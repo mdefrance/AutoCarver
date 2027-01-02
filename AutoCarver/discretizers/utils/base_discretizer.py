@@ -202,16 +202,16 @@ class BaseDiscretizer(ABC, BaseEstimator, TransformerMixin):
     def __init__(
         self,
         features: "Features | Iterable[BaseFeature]",
-        *,
         min_freq: float | None = None,
+        *,
         config: ProcessingConfig | None = None,
     ) -> None:
         """
         Parameters
         ----------
 
-        features : Features
-            A set of :class:`Features` to be processed.
+        features : Features or list
+            Features to process, as :class:`Features` or as a list (e.g. ``features.categoricals``).
 
         min_freq : float
             Minimum frequency per modality. Tested via a Wilson upper bound at
@@ -401,10 +401,7 @@ class BaseDiscretizer(ABC, BaseEstimator, TransformerMixin):
     def _fit_sub_discretizer(self, discretizer_cls, features, X: pd.DataFrame, y: pd.Series, **kwargs) -> None:
         """Fits a sub-discretizer over a subset of features, sharing this config with copy=False.
 
-        No-op when ``features`` is empty. ``features`` is passed positionally: the
-        sub-discretizer classes each take it under a different keyword
-        (``categoricals=``, ``ordinals=``, ``nesteds=``, ``qualitatives=``,
-        ``quantitatives=``), but all accept it as their first positional argument.
+        No-op when ``features`` is empty.
         """
         if len(features) == 0:
             return

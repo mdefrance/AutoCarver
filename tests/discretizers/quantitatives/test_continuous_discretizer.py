@@ -356,7 +356,7 @@ def test_continuous_discretizer_initialization():
     feature2 = QuantitativeFeature(name="feature2")
     quantitatives = [feature1, feature2]
     min_freq = 0.05
-    discretizer = ContinuousDiscretizer(quantitatives=quantitatives, min_freq=min_freq)
+    discretizer = ContinuousDiscretizer(features=quantitatives, min_freq=min_freq)
     assert discretizer.min_freq == min_freq
     assert feature1 in discretizer.features
     assert feature2 in discretizer.features
@@ -373,7 +373,7 @@ def test_continuous_discretizer_fit():
     feature2 = QuantitativeFeature(name="feature2")
     quantitatives = [feature1, feature2]
     min_freq = 0.2
-    discretizer = ContinuousDiscretizer(quantitatives=quantitatives, min_freq=min_freq)
+    discretizer = ContinuousDiscretizer(features=quantitatives, min_freq=min_freq)
 
     # Create a sample DataFrame
     data = {

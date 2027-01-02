@@ -7,7 +7,7 @@ from typing import Self
 import numpy as np
 import pandas as pd
 
-from AutoCarver.discretizers.utils.base_discretizer import BaseDiscretizer, ProcessingConfig, Sample
+from AutoCarver.discretizers.utils.base_discretizer import BaseDiscretizer, Sample
 from AutoCarver.features import CategoricalFeature
 from AutoCarver.stats.contingency import crosstab
 from AutoCarver.stats.correspondence_analysis import ca_row_scores, fit_ca_axis
@@ -27,22 +27,6 @@ class CategoricalDiscretizer(BaseDiscretizer):
     """
 
     __name__ = "CategoricalDiscretizer"
-
-    @extend_docstring(BaseDiscretizer.__init__, append=False, exclude=["features"])
-    def __init__(
-        self,
-        categoricals: list[CategoricalFeature],
-        min_freq: float,
-        *,
-        config: ProcessingConfig | None = None,
-    ) -> None:
-        """
-        Parameters
-        ----------
-        categoricals : list[CategoricalFeature]
-            Categorical features to process
-        """
-        super().__init__(categoricals, min_freq=min_freq, config=config)
 
     def _prepare_sample(self, sample: Sample) -> Sample:
         """Validates format and content of X and y.

@@ -11,7 +11,7 @@ from AutoCarver.discretizers.utils.base_discretizer import (
     Sample,
     cast_datetime_features,
 )
-from AutoCarver.features import BaseFeature, DatetimeFeature, Features, GroupedList
+from AutoCarver.features import BaseFeature, Features, GroupedList
 from AutoCarver.features.qualitatives import nan_unique
 from AutoCarver.features.utils.base_feature import make_fillable
 from AutoCarver.utils import extend_docstring
@@ -26,16 +26,6 @@ class StringDiscretizer(BaseDiscretizer):
     """
 
     __name__ = "StringDiscretizer"
-
-    @extend_docstring(BaseDiscretizer.__init__, exclude=["min_freq"])
-    def __init__(
-        self,
-        features: Features,
-        *,
-        config: ProcessingConfig | None = None,
-    ) -> None:
-        features_obj = Features.from_list(features)
-        super().__init__(features=features_obj, config=config)
 
     @extend_docstring(BaseDiscretizer.fit)
     def fit(self, X: pd.DataFrame, y: pd.Series | None = None) -> Self:
@@ -138,22 +128,6 @@ class TimedeltaDiscretizer(BaseDiscretizer):
     """
 
     __name__ = "TimedeltaDiscretizer"
-
-    @extend_docstring(BaseDiscretizer.__init__)
-    def __init__(
-        self,
-        features: list[DatetimeFeature],
-        *,
-        config: ProcessingConfig | None = None,
-    ) -> None:
-        """
-        Parameters
-        ----------
-        features : list[DatetimeFeature]
-            List of datetime features to be converted to second-based timedeltas
-        """
-        features_obj = Features.from_list(features)
-        super().__init__(features=features_obj, config=config)
 
     @extend_docstring(BaseDiscretizer.fit)
     def fit(self, X: pd.DataFrame, y: pd.Series | None = None) -> Self:

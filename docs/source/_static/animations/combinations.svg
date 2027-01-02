@@ -112,11 +112,11 @@ text { font-family: -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-ser
     <text class="binlabel" x="32.00" y="192.50" text-anchor="start">#1</text>
     <rect x="67.00" y="182.00" width="418.00" height="14.00" rx="2" fill="#5B8FF9" stroke="#374151" stroke-width="0.6"/>
     <rect x="487.00" y="182.00" width="208.00" height="14.00" rx="2" fill="#6DC8EC" stroke="#374151" stroke-width="0.6"/>
-    <text class="tick-label" x="768.00" y="192.50" text-anchor="end">0.497</text>
+    <text class="tick-label" x="768.00" y="192.50" text-anchor="end">0.498</text>
     <text class="binlabel" x="32.00" y="218.50" text-anchor="start">#2</text>
     <rect x="67.00" y="208.00" width="313.00" height="14.00" rx="2" fill="#5B8FF9" stroke="#374151" stroke-width="0.6"/>
     <rect x="382.00" y="208.00" width="313.00" height="14.00" rx="2" fill="#E8684A" stroke="#374151" stroke-width="0.6"/>
-    <text class="tick-label" x="768.00" y="218.50" text-anchor="end">0.481</text>
+    <text class="tick-label" x="768.00" y="218.50" text-anchor="end">0.482</text>
   </g>
   <g class="stage stage-2">
     <text class="title" x="400.00" y="29.00" text-anchor="middle">Stage 2 / 3 &#8212; Ranking groupings by association</text>
@@ -144,25 +144,25 @@ text { font-family: -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-ser
     <text class="binlabel" x="32.00" y="192.50" text-anchor="start">#1</text>
     <rect x="67.00" y="182.00" width="418.00" height="14.00" rx="2" fill="#5B8FF9" stroke="#374151" stroke-width="0.6"/>
     <rect x="487.00" y="182.00" width="208.00" height="14.00" rx="2" fill="#6DC8EC" stroke="#374151" stroke-width="0.6"/>
-    <text class="tick-label" x="768.00" y="192.50" text-anchor="end">0.497</text>
+    <text class="tick-label" x="768.00" y="192.50" text-anchor="end">0.498</text>
     <text class="binlabel" x="32.00" y="218.50" text-anchor="start">#2</text>
     <rect x="67.00" y="208.00" width="313.00" height="14.00" rx="2" fill="#5B8FF9" stroke="#374151" stroke-width="0.6"/>
     <rect x="382.00" y="208.00" width="313.00" height="14.00" rx="2" fill="#E8684A" stroke="#374151" stroke-width="0.6"/>
-    <text class="tick-label" x="768.00" y="218.50" text-anchor="end">0.481</text>
+    <text class="tick-label" x="768.00" y="218.50" text-anchor="end">0.482</text>
     <text class="binlabel" x="32.00" y="244.50" text-anchor="start">#3</text>
     <rect x="67.00" y="234.00" width="523.00" height="14.00" rx="2" fill="#5B8FF9" stroke="#374151" stroke-width="0.6"/>
     <rect x="592.00" y="234.00" width="103.00" height="14.00" rx="2" fill="#9270CA" stroke="#374151" stroke-width="0.6"/>
-    <text class="tick-label" x="768.00" y="244.50" text-anchor="end">0.480</text>
+    <text class="tick-label" x="768.00" y="244.50" text-anchor="end">0.481</text>
     <text class="binlabel" x="32.00" y="270.50" text-anchor="start">#4</text>
     <rect x="67.00" y="260.00" width="313.00" height="14.00" rx="2" fill="#5B8FF9" stroke="#374151" stroke-width="0.6"/>
     <rect x="382.00" y="260.00" width="208.00" height="14.00" rx="2" fill="#E8684A" stroke="#374151" stroke-width="0.6"/>
     <rect x="592.00" y="260.00" width="103.00" height="14.00" rx="2" fill="#9270CA" stroke="#374151" stroke-width="0.6"/>
-    <text class="tick-label" x="768.00" y="270.50" text-anchor="end">0.466</text>
+    <text class="tick-label" x="768.00" y="270.50" text-anchor="end">0.465</text>
   </g>
   <g class="stage stage-3">
     <text class="title" x="400.00" y="29.00" text-anchor="middle">Stage 3 / 3 &#8212; Best grouping selected</text>
     <rect x="658" y="12" width="110" height="22" rx="11" fill="#111827"/>
-    <text class="chip" x="713.00" y="27.00" text-anchor="middle">T = 0.497</text>
+    <text class="chip" x="713.00" y="27.00" text-anchor="middle">T = 0.498</text>
     <text class="callout" x="400.00" y="56.00" text-anchor="middle">Highest-T grouping that passes the viability checks (min_freq + distinct rates) is kept — here</text>
     <text class="callout" x="400.00" y="70.00" text-anchor="middle">the 2-group split.</text>
     <text class="strip-label" x="32.00" y="84.00" text-anchor="start">ordered bins (QuantitativeDiscretizer output)</text>
@@ -186,39 +186,39 @@ text { font-family: -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-ser
     <text class="binlabel" x="32.00" y="192.50" text-anchor="start">&#9733; #1</text>
     <rect x="67.00" y="182.00" width="418.00" height="14.00" rx="2" fill="#5B8FF9" stroke="#374151" stroke-width="0.6"/>
     <rect x="487.00" y="182.00" width="208.00" height="14.00" rx="2" fill="#6DC8EC" stroke="#374151" stroke-width="0.6"/>
-    <text class="tick-label" x="768.00" y="192.50" text-anchor="end">0.497</text>
+    <text class="tick-label" x="768.00" y="192.50" text-anchor="end">0.498</text>
     <text class="binlabel" x="32.00" y="218.50" text-anchor="start">#2</text>
     <rect x="67.00" y="208.00" width="313.00" height="14.00" rx="2" fill="#5B8FF9" stroke="#374151" stroke-width="0.6"/>
     <rect x="382.00" y="208.00" width="313.00" height="14.00" rx="2" fill="#E8684A" stroke="#374151" stroke-width="0.6"/>
-    <text class="tick-label" x="768.00" y="218.50" text-anchor="end">0.481</text>
+    <text class="tick-label" x="768.00" y="218.50" text-anchor="end">0.482</text>
     <text class="binlabel" x="32.00" y="244.50" text-anchor="start">#3</text>
     <rect x="67.00" y="234.00" width="523.00" height="14.00" rx="2" fill="#5B8FF9" stroke="#374151" stroke-width="0.6"/>
     <rect x="592.00" y="234.00" width="103.00" height="14.00" rx="2" fill="#9270CA" stroke="#374151" stroke-width="0.6"/>
-    <text class="tick-label" x="768.00" y="244.50" text-anchor="end">0.480</text>
+    <text class="tick-label" x="768.00" y="244.50" text-anchor="end">0.481</text>
     <text class="binlabel" x="32.00" y="270.50" text-anchor="start">#4</text>
     <rect x="67.00" y="260.00" width="313.00" height="14.00" rx="2" fill="#5B8FF9" stroke="#374151" stroke-width="0.6"/>
     <rect x="382.00" y="260.00" width="208.00" height="14.00" rx="2" fill="#E8684A" stroke="#374151" stroke-width="0.6"/>
     <rect x="592.00" y="260.00" width="103.00" height="14.00" rx="2" fill="#9270CA" stroke="#374151" stroke-width="0.6"/>
-    <text class="tick-label" x="768.00" y="270.50" text-anchor="end">0.466</text>
+    <text class="tick-label" x="768.00" y="270.50" text-anchor="end">0.465</text>
     <text class="binlabel" x="32.00" y="296.50" text-anchor="start">#5</text>
     <rect x="67.00" y="286.00" width="418.00" height="14.00" rx="2" fill="#5B8FF9" stroke="#374151" stroke-width="0.6"/>
     <rect x="487.00" y="286.00" width="103.00" height="14.00" rx="2" fill="#6DC8EC" stroke="#374151" stroke-width="0.6"/>
     <rect x="592.00" y="286.00" width="103.00" height="14.00" rx="2" fill="#9270CA" stroke="#374151" stroke-width="0.6"/>
-    <text class="tick-label" x="768.00" y="296.50" text-anchor="end">0.464</text>
+    <text class="tick-label" x="768.00" y="296.50" text-anchor="end">0.463</text>
     <text class="binlabel" x="32.00" y="322.50" text-anchor="start">#6</text>
     <rect x="67.00" y="312.00" width="208.00" height="14.00" rx="2" fill="#5B8FF9" stroke="#374151" stroke-width="0.6"/>
     <rect x="277.00" y="312.00" width="313.00" height="14.00" rx="2" fill="#F6BD16" stroke="#374151" stroke-width="0.6"/>
     <rect x="592.00" y="312.00" width="103.00" height="14.00" rx="2" fill="#9270CA" stroke="#374151" stroke-width="0.6"/>
-    <text class="tick-label" x="768.00" y="322.50" text-anchor="end">0.453</text>
+    <text class="tick-label" x="768.00" y="322.50" text-anchor="end">0.452</text>
     <text class="binlabel" x="32.00" y="348.50" text-anchor="start">#7</text>
     <rect x="67.00" y="338.00" width="103.00" height="14.00" rx="2" fill="#5B8FF9" stroke="#374151" stroke-width="0.6"/>
     <rect x="172.00" y="338.00" width="418.00" height="14.00" rx="2" fill="#5AD8A6" stroke="#374151" stroke-width="0.6"/>
     <rect x="592.00" y="338.00" width="103.00" height="14.00" rx="2" fill="#9270CA" stroke="#374151" stroke-width="0.6"/>
-    <text class="tick-label" x="768.00" y="348.50" text-anchor="end">0.435</text>
+    <text class="tick-label" x="768.00" y="348.50" text-anchor="end">0.434</text>
     <text class="binlabel" x="32.00" y="374.50" text-anchor="start">#8</text>
     <rect x="67.00" y="364.00" width="208.00" height="14.00" rx="2" fill="#5B8FF9" stroke="#374151" stroke-width="0.6"/>
     <rect x="277.00" y="364.00" width="208.00" height="14.00" rx="2" fill="#F6BD16" stroke="#374151" stroke-width="0.6"/>
     <rect x="487.00" y="364.00" width="208.00" height="14.00" rx="2" fill="#6DC8EC" stroke="#374151" stroke-width="0.6"/>
-    <text class="tick-label" x="768.00" y="374.50" text-anchor="end">0.432</text>
+    <text class="tick-label" x="768.00" y="374.50" text-anchor="end">0.431</text>
   </g>
 </svg>

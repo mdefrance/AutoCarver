@@ -7,7 +7,7 @@ from typing import Self
 import numpy as np
 import pandas as pd
 
-from AutoCarver.discretizers.utils.base_discretizer import BaseDiscretizer, ProcessingConfig
+from AutoCarver.discretizers.utils.base_discretizer import BaseDiscretizer
 from AutoCarver.features import GroupedList, QuantitativeFeature, get_versions
 from AutoCarver.utils import extend_docstring
 
@@ -29,23 +29,6 @@ class ContinuousDiscretizer(BaseDiscretizer):
     """
 
     __name__ = "ContinuousDiscretizer"
-
-    @extend_docstring(BaseDiscretizer.__init__, append=False, exclude=["features"])
-    def __init__(
-        self,
-        quantitatives: list[QuantitativeFeature],
-        min_freq: float,
-        *,
-        config: ProcessingConfig | None = None,
-    ) -> None:
-        """
-        Parameters
-        ----------
-
-        quantitatives : list[QuantitativeFeature]
-            Quantitative features to process
-        """
-        super().__init__(features=quantitatives, min_freq=min_freq, config=config)
 
     @property
     def q(self) -> int:
