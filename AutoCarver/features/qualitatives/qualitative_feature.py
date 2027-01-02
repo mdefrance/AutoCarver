@@ -54,7 +54,7 @@ class QualitativeFeature(BaseFeature):
         # class-specific checking for unexpected values
         self.check_values(X)
 
-    def check_values(self, X: pd.DataFrame) -> None:
+    def check_values(self, X: pd.DataFrame | dict[str, pd.Series]) -> None:
         """checks for unexpected values from unique values in DataFrame"""
 
         # computing unique labels in dataframe
