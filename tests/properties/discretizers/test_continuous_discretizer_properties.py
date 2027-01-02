@@ -18,6 +18,12 @@ from AutoCarver.features import Features
 q_strat = st.integers(min_value=2, max_value=20)
 
 
+def max_cuts(values, q):
+    """Each of the values seen in at least ``1 / q`` of rows may add a cut, to close the bin below it."""
+    counts = np.unique(values[~np.isnan(values)], return_counts=True)[1]
+    return q + int((counts >= len(values) / q).sum())
+
+
 @st.composite
 def values_array(draw, *, allow_nan=True):
     """A float ``ndarray`` (heavy ties / continuous / NaN), possibly degenerate."""
@@ -34,12 +40,11 @@ def values_array(draw, *, allow_nan=True):
 @given(values_array(), q_strat)
 @settings(max_examples=80)
 def test_find_quantiles_sorted_finite_bounded(values, q):
-    """Cut points are ascending, finite, and number at most ``q`` (+1 tolerance)."""
+    """Cut points are distinct, ascending, finite, and their number is bounded."""
     result = find_quantiles(values, q)
-    assert result == sorted(result)
+    assert result == sorted(set(result))
     assert all(np.isfinite(x) for x in result)
-    # the kernel produces at most ~q cuts (segment quantiles + frequent values)
-    assert len(result) <= q + 1
+    assert len(result) <= max_cuts(values, q)
 
 
 @given(q_strat)
@@ -66,7 +71,7 @@ def test_find_quantiles_constant_input(value, repeat, q):
 @settings(max_examples=30, deadline=None)
 def test_fitted_values_end_at_inf_and_sorted(data, min_freq):
     """After fit each feature's order ends at +inf, finite edges sort ascending,
-    and the number of values is bounded by ``q = round(1 / min_freq)``."""
+    and the number of values is bounded."""
     n = data.draw(st.integers(min_value=30, max_value=120))
     n_cols = data.draw(st.integers(min_value=1, max_value=3))
     columns = {
@@ -88,5 +93,5 @@ def test_fitted_values_end_at_inf_and_sorted(data, min_freq):
         finite = values[:-1]
         assert all(np.isfinite(x) for x in finite)
         assert finite == sorted(finite)
-        # bounded by the requested number of quantiles (+inf bucket, +1 tolerance)
-        assert len(values) <= q + 1
+        # cuts, then +inf
+        assert len(values) <= max_cuts(X[feature.version].to_numpy(dtype=float), q) + 1

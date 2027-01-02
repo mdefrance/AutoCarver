@@ -559,3 +559,21 @@ def test_continuous_discretizer(x_train: pd.DataFrame):
         6.0,
         np.inf,
     ], "Wrongly associated rare values"
+
+
+def test_find_quantiles_frequent_value_apart_from_values_below():
+    """A frequent value does not share its bin with the values just below it"""
+    rng = np.random.default_rng(0)
+    below, above = rng.random(1000), 3 + rng.random(1000)
+    result = find_quantiles(np.concatenate([below, np.full(500, 2.0), above]), 10)
+
+    assert result == sorted(set(result))
+    assert below.max() in result
+    assert 2.0 in result
+    # nothing to close after the last frequent value: the last bin goes up to infinity
+    assert above.max() not in result
+
+    # between two frequent values
+    result = find_quantiles(np.concatenate([np.zeros(500), below, np.full(500, 2.0)]), 10)
+    assert result[0] == 0
+    assert result[-2:] == [below.max(), 2.0]

@@ -820,10 +820,8 @@ QD_P_NAN = 0.03
 # Probability that a row's fare is a "class fare" spike (vs lognormal body).
 # `p_spike=0.78` is high on purpose: it shrinks each between-spike segment
 # enough that `find_quantiles` hits its `new_q < 2` fallback (one boundary at
-# the segment max), so every spike lands in a *pure singleton* bin — the spike
-# value is the only thing in `(segment_max, spike]`. A lower p_spike leaves
-# lognormal values just below a spike, so the spike shares its bin (only
-# Fare=0 stays a clean singleton because nothing lies below 0).
+# the segment max), which keeps few bins between the spikes. Every spike lands in
+# a *pure singleton* bin: it is the only value in `(segment_max, spike]`.
 #
 # Post-CD this yields 9 bins, 4 of them pure spike singletons (0, 7.25, 13,
 # 26.55) and 3 of them rare (Wilson CI below QD_MIN_FREQ): the sparse segment

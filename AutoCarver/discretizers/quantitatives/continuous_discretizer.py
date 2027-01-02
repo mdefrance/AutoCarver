@@ -74,7 +74,7 @@ def find_quantiles(
     """Finds quantiles of a pd.Series in a single sort pass.
 
     * Values more frequent than ``min_freq`` are set as their own modalities.
-    * Other values are cut in quantiles using ``numpy.quantile``.
+    * Other values are cut in quantiles using ``numpy.quantile``, separately below, between and above those values.
     * The number of quantiles is set as ``(1-freq_frequent_modals)/(min_freq)``.
     * Nans are considered as a modality (and are taken into account in ``freq_frequent_modals``).
 
@@ -120,7 +120,7 @@ def find_quantiles(
         segment_bounds.append((int(ends[freq_idx[-1]]), len(sorted_values)))
 
     quantiles: list[float] = []
-    for lo, hi in segment_bounds:
+    for segment, (lo, hi) in enumerate(segment_bounds):
         seg_len = hi - lo
         if seg_len == 0:
             continue
@@ -133,7 +133,9 @@ def find_quantiles(
         probs = np.linspace(0, 1, new_q + 1)[1:-1]
         indices = lo + np.floor(probs * (seg_len - 1)).astype(np.intp)
         quantiles.extend(sorted_values[indices].tolist())
+        # a frequent value comes next: without a cut in between, it would share its bin with the values below it
+        if segment < len(segment_bounds) - 1:
+            quantiles.append(sorted_values[hi - 1].item())
 
-    quantiles.extend(frequent_values.tolist())
-    quantiles.sort()
-    return quantiles
+    # a quantile may be the maximum of its segment
+    return sorted({*quantiles, *frequent_values.tolist()})
