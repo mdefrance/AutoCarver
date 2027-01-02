@@ -29,25 +29,36 @@ RESULTS = {
     },
 }
 
+HOME_CREDIT, ALLSTATE = RESULTS
+# where the name of each library is written, next to its line
+NAMES = {
+    (HOME_CREDIT, "AutoCarver"): (258, 0.7534),
+    (HOME_CREDIT, "optbinning"): (300, 0.7468),
+    (ALLSTATE, "AutoCarver"): (178, 0.5115),
+    (ALLSTATE, "optbinning"): (205, 0.4805),
+}
+
 if __name__ == "__main__":
     plt.rcParams["svg.hashsalt"] = "autocarver"
     fig, axes = plt.subplots(1, 2, figsize=(10, 4))
     for ax, (title, libraries) in zip(axes, RESULTS.items(), strict=True):
         for library, points in libraries.items():
             bins, columns, scores = zip(*points, strict=True)
-            ax.plot(columns, scores, "o-", color=COLORS[library], linewidth=2, markersize=8, label=library)
+            ax.plot(columns, scores, "o-", color=COLORS[library], linewidth=2, markersize=8)
+            ax.text(*NAMES[title, library], library, color=COLORS[library], size=12, weight="bold")
             steep = library == "AutoCarver" and ax is axes[0]  # no room under these points
             offset, align = ((10, -4), "left") if steep else ((0, -17), "center")
             for n, x, y in points:
                 ax.annotate(f"{n} bins", (x, y), offset, textcoords="offset points", ha=align, color=INK, size=8)
         ax.set_title(title, color=INK, fontsize=11)
+        ax.set_ylabel("Score (higher is better)", color=INK)
         ax.set_xlabel("Columns of the model (fewer is simpler)", color=INK)
-        ax.margins(0.16, 0.14)
+        ax.text(0.02, 0.98, "↖ better", transform=ax.transAxes, color="#5A6478", size=10, va="top")
+        ax.margins(0.2, 0.16)
         ax.grid(color=INK, alpha=0.12, linewidth=0.5)
         ax.tick_params(colors=INK, labelsize=8)
         ax.spines[["top", "right"]].set_visible(False)
         ax.spines[["left", "bottom"]].set_color("#9CA6B8")
-    axes[0].legend(frameon=False, labelcolor=INK, loc="lower right")
     fig.tight_layout()
     fig.savefig(OUT, format="svg", facecolor="white", metadata={"Date": None})
     print(f"wrote {OUT.name}")

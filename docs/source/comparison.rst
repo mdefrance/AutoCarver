@@ -60,7 +60,7 @@ A gap in score can come from the size of the model alone. To compare AutoCarver 
    :alt: Test score against number of columns: AutoCarver is above optbinning at the same number of columns on both datasets
    :width: 100%
 
-The axes do not start at 0. At the same number of columns, AutoCarver is ahead by about 0.01 AUC on Home Credit and 0.035 R² on Allstate, on the 5 splits. optbinning was only made smaller by lowering its number of bins: other ways, such as selecting features, were not tried.
+The best models are at the top left: a higher score with fewer columns. The line of AutoCarver is above the one of optbinning on both datasets. At the same number of columns, AutoCarver is ahead by about 0.01 AUC on Home Credit and 0.035 R² on Allstate, on the 5 splits. optbinning was only made smaller by lowering its number of bins: other ways, such as selecting features, were not tried. Note that the axes do not start at 0, which makes the gaps look larger.
 
 
 Fitting time
