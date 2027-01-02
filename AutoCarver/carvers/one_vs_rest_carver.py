@@ -98,15 +98,13 @@ class OneVsRestCarver(BinaryCarver):
             class_features = Features.from_list(self.features.get_version_group(y_class))
 
             # spawn a BinaryCarver per class; copy X so each carver sees clean raw columns.
-            # Each child rebuilds its own evaluator from the same class + max_n_mod, so
-            # runtime state stays isolated per class fit.
-            # fresh evaluator instance per class fit so runtime state (samples,
-            # _feature) doesn't leak across iterations.
+            # Each child works on its own copy of the evaluator: same settings, and runtime
+            # state (samples, _feature) doesn't leak across iterations.
             binary_carver = BinaryCarver(
                 features=class_features,
                 min_freq=self.min_freq,
                 max_n_mod=self.max_n_mod,
-                combination_evaluator=type(self.combination_evaluator)(),
+                combination_evaluator=self.combination_evaluator,
                 config={**self.config, "copy": True},
             )
 
@@ -130,6 +128,7 @@ class OneVsRestCarver(BinaryCarver):
             kept_features = binary_carver.features.versions
             kept_features += [feature.version for feature in self.features if feature.version_tag != y_class]
             self.features.keep(kept_features)
+            self.dropped_features.extend(binary_carver.dropped_features)
 
             if self.config["verbose"]:
                 print("---------\n")
