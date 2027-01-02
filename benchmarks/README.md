@@ -18,6 +18,7 @@ Sample sizes are those of the binning study. They keep runs short, and are not m
 |---|---|
 | `cases.py` | real datasets from `data/`; synthetic ones only serve the output comparison |
 | `prepare_data.py`, `prepare_large.py` | export the real datasets to `data/` (not in git); run them from the binning study |
+| `scores_data.py` | downloads public datasets with a multiclass or an ordinal target from OpenML, and cleans them |
 | `tools.py` | how each tool is called |
 | `bench.py`, `report.py`, `run.py` | timings, tables, both |
 | `scale.py` | time and memory on large samples; saved runs in `results/large.json` |
