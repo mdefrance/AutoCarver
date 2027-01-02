@@ -28,8 +28,7 @@ All carvers share the same constructor signature:
 * ``combination_evaluator`` (:class:`CombinationEvaluator`, optional) —
   association metric. Defaults to a task-appropriate evaluator (see each subclass).
   The search uses :ref:`progressive top-K interval dynamic programming (DP) <DPTopK>`
-  for both Kruskal-H (continuous) and Pearson :math:`\chi^2` (binary); statistically
-  equivalent to the legacy enumerate-and-score path.
+  for every metric; statistically equivalent to the legacy enumerate-and-score path.
 * ``config`` (:ref:`ProcessingConfig`, a typed dictionary, optional) — behavioral
   toggles (``copy`` / ``ordinal_encoding`` / ``dropna`` / ``verbose`` / ``n_jobs`` /
   ``min_freq_alpha`` / …), e.g. ``config={"n_jobs": 4}``. Carvers default ``dropna``
@@ -98,7 +97,9 @@ At the basis of :class:`BinaryCarver`'s' built-in association measures lays `pan
 It is computed only once per feature :math:`x` against the binary target :math:`y`.
 The crosstab between :math:`y` and each possible combination of modalities of :math:`x` is then obtained via a vectorized, `numpy.add <https://numpy.org/doc/stable/reference/generated/numpy.ufunc.at.html>`_. powered, implementation of `pandas.groupby <https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.groupby.html>`_.
 
-:class:`BinaryCarver` takes advantage of `scipy.stats.chi2_contingency <https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.chi2_contingency.html>`_ to perform association measuring.
+By default, combinations are ranked by the :ref:`BIC <BicCombinations>` they gain: an extra modality is kept when the information it adds outweighs its cost, which matters less as the sample grows. Pass ``combination_evaluator`` to choose another metric.
+
+For Tschuprow's :math:`T` and Cramér's :math:`V`, :class:`BinaryCarver` takes advantage of `scipy.stats.chi2_contingency <https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.chi2_contingency.html>`_ to perform association measuring.
 It gives Pearson's :math:`\chi^2` statistics computed from crosstabs.
 
 The :math:`\chi^2` is uncorrected (no Yates continuity correction). Cramér's :math:`V` and Tschuprow's :math:`T` are then computed with the Bergsma (2013) bias correction, which subtracts the association a grouping with :math:`n_x` modalities would show by chance on :math:`n` observations (see :ref:`stats_bias_correction`).
@@ -134,9 +135,9 @@ directly on ``BaseCarver`` and aggregate a ``feature-groups × target-levels``
 crosstab): the :math:`n_y` classes are **unordered** here, so qualitative
 modalities are ordered by their correspondence-analysis first-axis score (the
 chi²-optimal 1-D embedding — see :ref:`CAOrdering`) instead of a target-rate
-mean (:ref:`TargetMeanOrdering`), and the association
-measure generalizes the binary :math:`\chi^2` from a 2-column to a
-:math:`(B, n_y)`-column table:
+mean (:ref:`TargetMeanOrdering`). Combinations are ranked by
+:ref:`BIC <BicCombinations>` by default. Two other measures are available, which
+generalize the binary :math:`\chi^2` from a 2-column to a :math:`(B, n_y)`-column table:
 
 Cramér's :math:`V=\sqrt{\frac{\chi^2}{n\,(\min(B, n_y)-1)}}` and Tschuprow's
 :math:`T=\sqrt{\frac{\chi^2}{n\,\sqrt{(B-1)(n_y-1)}}}`, where :math:`B` is the
@@ -157,7 +158,7 @@ One-vs-Rest Classification
 
 For values :math:`y_0` to :math:`y_{n_y-1}` of :math:`y`, an indicator feature is built: :math:`Y_0 = \mathbb{1}_{y=y_0}` to :math:`Y_{n_y-1} = \mathbb{1}_{y=y_{n_y-1}}`.
 
-:class:`OneVsRestCarver` repeatedly applies :class:`BinaryCarver` for features :math:`Y_0` to :math:`Y_{n_y-1}` (:math:`n_y - 1` fits — one class is held out as the implicit reference). Thus, the same association measures are implemented: Tschuprow's :math:`T` and Cramér's :math:`V`.
+:class:`OneVsRestCarver` repeatedly applies :class:`BinaryCarver` for features :math:`Y_0` to :math:`Y_{n_y-1}` (:math:`n_y - 1` fits — one class is held out as the implicit reference). Thus, the same association measures are implemented: :ref:`BIC <BicCombinations>` (default), Tschuprow's :math:`T` and Cramér's :math:`V`.
 
 For two combinations of modalities of a feature :math:`x`, a higher :math:`T` or :math:`V` value indicates a stronger relationship with the binary target :math:`Y`.
 
@@ -178,7 +179,9 @@ Continuous Regression
 
 Within :class:`ContinuousCarver`, a continuous target consists of a column :math:`y` that contains values from :math:`-\inf` to :math:`+\inf` (no ``str``).
 
-The association with a categorical/ordinal feature :math:`x` is computed using `scipy.stats.kruskal <https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.kruskal.html>`_.
+By default, combinations are ranked by the :ref:`BIC <BicCombinations>` they gain, computed on the target capped at its 1% and 99% train quantiles so that a few extreme values do not decide the modalities. Viability tests compare the means of the same capped target on train, dev and folds: a feature is dropped when the target of dev moved outside of the train limits. The target means shown in ``summary`` use the raw values.
+
+With :class:`KruskalCombinations`, the association with a categorical/ordinal feature :math:`x` is computed using `scipy.stats.kruskal <https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.kruskal.html>`_ on the raw values. Viability tests use the capped target as well.
 
 Kruskal-Wallis' :math:`H` test statistic, as known as one-way ANOVA on ranks, allows one to check that two samples originate from the same distribution.
 It is used to determine whether or not :math:`y` is distributed the same when :math:`x=0, ..., x=n_x`, where :math:`n_x` is the number of modalities taken by :math:`x`.
@@ -204,13 +207,15 @@ two-level target should use :ref:`BinaryCarver` and a free, unordered target
 :ref:`MulticlassCarver` — :class:`OrdinalCarver` rejects both at ``fit`` time, as
 it does a non-integer (continuous) or string target.
 
-The association with a feature :math:`x` is measured with a **rank-correlation**
+By default, combinations are ranked by the :ref:`BIC <BicCombinations>` they gain, which
+does not use the order of the levels.
+
+The association with a feature :math:`x` can also be measured with a **rank-correlation**
 statistic computed on the ordered contingency table (feature groups × ordinal
 target levels). Unlike the binary :math:`\chi^2`, a rank statistic *rewards a
 grouping whose order matches the target's order* — exactly what an ordinal target
-calls for. The default is Kendall/Stuart's :ref:`tau-c <tau_c>`; Kendall's
-:ref:`tau-b <tau_b>` and the original :ref:`Somers' D <somersd>` are also
-available via ``combination_evaluator``. The symmetric Kendall taus self-balance
+calls for. Kendall/Stuart's :ref:`tau-c <tau_c>`, Kendall's :ref:`tau-b <tau_b>` and the
+original :ref:`Somers' D <somersd>` are available via ``combination_evaluator``. The symmetric Kendall taus self-balance
 to a robust, parsimonious number of modalities (only adding a split when it is
 genuinely discriminative), whereas Somers' D leans toward the coarsest split.
 See :ref:`OrdinalCombinations` for the metric definitions and the search.

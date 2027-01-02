@@ -8,17 +8,17 @@ Combinations
 from all possible combinations with up to :attr:`max_n_mod` modalities.
 
 A pre-built :class:`CombinationEvaluator` instance can be passed to any carver via the
-``combination_evaluator`` keyword. Each subclass defaults to a task-appropriate metric:
-:class:`TschuprowtCombinations` for :class:`BinaryCarver` / :class:`OneVsRestCarver`,
-:class:`TschuprowtMulticlassCombinations` for the joint :class:`MulticlassCarver`,
-:class:`KruskalCombinations` for :class:`ContinuousCarver`, and
-:class:`KendallTauCCombinations` for :class:`OrdinalCarver`.
+``combination_evaluator`` keyword. Every carver defaults to :ref:`BIC <BicCombinations>`:
+:class:`BicCombinations` for :class:`BinaryCarver` / :class:`OneVsRestCarver`,
+:class:`BicMulticlassCombinations` for the joint :class:`MulticlassCarver`,
+:class:`BicContinuousCombinations` for :class:`ContinuousCarver`, and
+:class:`BicOrdinalCombinations` for :class:`OrdinalCarver`.
 
 The animation below starts from the six ordered bins a
 :class:`QuantitativeDiscretizer` produces (its final state — see
 :ref:`QuantitativeDiscretizer`) and shows the core step: every consecutive
 grouping into ``max_n_mod`` groups is scored by its association with the binary
-target (Tschuprow's T) and the table fills best-first in growing ``top_k``
+target (here, Tschuprow's T) and the table fills best-first in growing ``top_k``
 batches (the :ref:`progressive top-K DP <DPTopK>` search). The highest-scoring
 grouping that passes the :ref:`viability filter <Viability>` is kept
 (gold row). Adjacent bins sharing a colour in a row are merged into one group.
@@ -294,6 +294,10 @@ rebuilt it from raw after the non-NaN DP. Variants are walked sorted desc,
 dedup'd by partition key across progressive iterations so combinations carried
 over from a smaller ``top_k`` are not re-tested.
 
+The :ref:`BIC evaluators <BicCombinations>` do not need this fan-out: their DP places the
+missing values itself, so the placements tried are not limited to the best partitions of the
+other modalities.
+
 
 What does **not** change
 ^^^^^^^^^^^^^^^^^^^^^^^^
@@ -315,10 +319,13 @@ The DP is a **search-strategy optimisation**, not a statistical change.
     * **Escalation is off by default** (``"dp_escalate": False`` in the config).
       If no candidate in the first ``dp_top_k_initial`` (2000) is viable, the
       feature is dropped with a warning, even if a viable grouping exists further
-      down the ranking.
-    * **NaN is placed in a second stage.** With ``dropna=True`` the NaN placements
-      are searched on the already-grouped labels of the non-NaN winner, not over
-      every consecutive partition that includes NaN.
+      down the ranking. With BIC, the batch holds the best 2000 of each number of
+      modalities: the first viable one is returned, and a better one may exist among
+      those of another size left out of the batch.
+    * **NaN is placed in a second stage**, except with BIC, whose DP places it. With
+      ``dropna=True``, the other metrics do not search every consecutive partition that
+      includes NaN: they place it around the best non-NaN partitions, or on the
+      already-grouped labels of the non-NaN winner (multiclass and ordinal targets).
     * **Ordinal τ-b / Somers' D** re-score a top-K ranked by their numerator, so a
       better-scoring viable candidate outside that batch can be missed.
     * **Categorical features** are first ordered by target rate (or by
@@ -698,8 +705,8 @@ Cramér's V Multiclass Combinations
 
 .. _TschuprowtMulticlassCombinations:
 
-Tschuprow's T Multiclass Combinations (default)
-"""""""""""""""""""""""""""""""""""""""""""""""
+Tschuprow's T Multiclass Combinations
+"""""""""""""""""""""""""""""""""""""
 
 .. autoclass:: AutoCarver.combinations.TschuprowtMulticlassCombinations
     :members: save, load
@@ -746,7 +753,8 @@ is recovered at the end by applying the constant prefactor
 Kruskal's H Combinations
 ^^^^^^^^^^^^^^^^^^^^^^^^
 
-See :ref:`kruskal` for more details on the metric.
+See :ref:`kruskal` for more details on the metric. The viability tests compare target means with the
+target capped at its 1% and 99% train quantiles, as for :ref:`BIC <BicCombinations>`.
 
 .. autoclass:: AutoCarver.combinations.KruskalCombinations
     :members: save, load
@@ -761,7 +769,7 @@ For an **ordinal** target (integer-encoded ordered levels), a combination is
 scored by a **rank-association** statistic on the ordered contingency table
 :math:`(r \times c)` — :math:`r` feature groups (rows, target-rate order) ×
 :math:`c` ordinal target levels (cols, ascending). The three available
-statistics — :ref:`tau_c` (default), :ref:`tau_b` and :ref:`somersd` — are all
+statistics — :ref:`tau_c`, :ref:`tau_b` and :ref:`somersd` — are all
 built from the same concordant/discordant pair counts and are defined in
 :ref:`stats_rank_association`.
 
@@ -793,9 +801,10 @@ the best candidates without materialising every consecutive partition.
   top-K approximation otherwise (progressive doubling makes it exhaustive in the
   worst case, exactly as in the binary/continuous DPs).
 
-The :ref:`NaN fan-out <DPTopK>` is **not** re-implemented: it runs after this DP
-has applied the best non-NaN grouping, over the already-small grouped label set,
-so the inherited enumerate-and-score path is cheap there.
+The :ref:`NaN fan-out <DPTopK>` runs after this DP has applied the best non-NaN
+grouping, over the already-small grouped label set, so the inherited
+enumerate-and-score path is cheap there. When no non-NaN grouping is viable, the
+missing values are fanned out around the DP's best partitions instead.
 
 
 .. _KendallTauCCombinations:
@@ -826,4 +835,64 @@ Somers' D Combinations
 See :ref:`somersd` for more details on the metric.
 
 .. autoclass:: AutoCarver.combinations.SomersDCombinations
+    :members: save, load
+
+
+.. _BicCombinations:
+
+BIC (all tasks, default)
+------------------------
+
+Every carver uses a BIC-based evaluator by default, which ranks a grouping by what it
+gains over not using the feature at all:
+
+.. math::
+
+    \text{gain} = \underbrace{D_1 - D_k}_{\text{deviance removed}}
+    - \underbrace{\log(n)\, p\, (k - 1)}_{\text{cost of } k \text{ groups}}
+
+* For binary, multiclass and ordinal targets, :math:`D` is the deviance (minus twice the
+  log-likelihood) of the class frequencies of each group, and :math:`p` the number of classes
+  minus one. The order of ordinal levels is not used.
+* For continuous targets, :math:`D_1 - D_k = -n \log(1 - \eta^2)`, :math:`\eta^2` being the
+  share of the variance explained by the groups, and :math:`p = 1`. The target is capped at its
+  1% and 99% train quantiles (unless both are equal), so that a few extreme values do not
+  decide the groups. The viability tests on target means use the same limits on train, dev and
+  folds; the target means shown to the user use the raw values.
+
+The deviance removed grows with :math:`n` when the cost only grows with :math:`\log(n)`: more
+observations allow more modalities, up to ``max_n_mod``. Tschuprow's T, in comparison, charges the
+same price at any sample size. The deviance is additive over groups, so the
+:ref:`interval DP <DPTopK>` is exact, missing values included. The viability filter applies as for
+any other metric. The top-K partitions are kept for each number of modalities, not overall: with a
+large ``max_n_mod``, the best overall are nearly all large ones, which the viability tests often
+reject.
+
+.. code-block:: python
+
+    from AutoCarver import BinaryCarver
+    from AutoCarver.combinations import TschuprowtCombinations
+
+    # BIC by default
+    carver = BinaryCarver(features=features)
+
+    # or the metric you pass
+    carver = BinaryCarver(features=features, combination_evaluator=TschuprowtCombinations())
+
+.. warning::
+
+    With a rare class, BIC may keep modalities almost empty of it, whose rates do not hold on new
+    data. The number of observations matters here, not their share of the sample. If a single
+    feature is read on its own, check these modalities, or pass :class:`TschuprowtCombinations`.
+
+.. autoclass:: AutoCarver.combinations.BicCombinations
+    :members: save, load
+
+.. autoclass:: AutoCarver.combinations.BicMulticlassCombinations
+    :members: save, load
+
+.. autoclass:: AutoCarver.combinations.BicOrdinalCombinations
+    :members: save, load
+
+.. autoclass:: AutoCarver.combinations.BicContinuousCombinations
     :members: save, load

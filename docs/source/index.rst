@@ -19,8 +19,8 @@ continuous targets.
 ``KBinsDiscretizer``.
 
 * **Searched, not eyeballed** — a dynamic-programming search ranks candidate
-  groupings by Tschuprow's T (default) or Cramér's V, bias-corrected so that extra
-  buckets and small samples don't score by chance (:ref:`stats_bias_correction`).
+  groupings by BIC (default), Tschuprow's T or Cramér's V, so that extra buckets and
+  small samples don't score by chance (:ref:`BicCombinations`, :ref:`stats_bias_correction`).
 * **Robust by construction** — a grouping is kept only if its buckets and target-rate
   order hold on a dev sample or cross-validation folds (:doc:`viability`).
 * **Auditable** — per-bin statistics, the full carving history, and manual edits that

@@ -130,8 +130,8 @@ Recommended settings per use case
      - Settings
      - Why
    * - Credit scoring (default)
-     - ``min_freq=0.02, max_n_mod=5`` + ``TschuprowtCombinations()`` + ``X_dev`` or ``cv=5``
-     - Few, robust modalities that survive regulator-grade stability checks.
+     - ``min_freq=0.02, max_n_mod=5`` + ``X_dev`` or ``cv=5``
+     - As many modalities as the data supports, each checked for stability. Add ``TschuprowtCombinations()`` for fewer.
    * - Rare events (fraud, claims)
      - ``min_freq=0.01, max_n_mod=5`` + ``CramervCombinations()`` + ``cv=5``
      - Lower ``min_freq`` keeps thin-but-informative modalities; CV guards against overfitting them.
