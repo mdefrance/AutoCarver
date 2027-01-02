@@ -11,6 +11,15 @@ from AutoCarver.features.utils.grouped_list import GroupedList
 from AutoCarver.features.utils.serialization import json_deserialize_content, json_serialize_feature
 
 
+def make_fillable(column: pd.Series) -> pd.Series:
+    """Column whose nans can be filled with a str: pandas' nullable numbers only accept numbers, unlike numpy's"""
+    dtype = column.dtype
+    if isinstance(dtype, pd.api.extensions.ExtensionDtype) and pd.api.types.is_numeric_dtype(dtype):
+        if column.isna().any():
+            return column.astype(object)
+    return column
+
+
 class BaseFeature(ABC):
     """Base class for all features.
 

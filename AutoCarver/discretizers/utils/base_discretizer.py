@@ -11,6 +11,7 @@ from sklearn.base import BaseEstimator, TransformerMixin
 from sklearn.utils.validation import check_is_fitted
 
 from AutoCarver.features import BaseFeature, Features, NestedFeature
+from AutoCarver.features.utils.base_feature import make_fillable
 from AutoCarver.utils import extend_docstring, fill_config
 
 
@@ -493,7 +494,7 @@ class BaseDiscretizer(ABC, BaseEstimator, TransformerMixin):
         # and a str placeholder would turn the whole column into python objects
         for feature in self.features.quantitatives:
             if feature.has_nan and feature.dropna and not _is_plain_number(sample.X[feature.version]):
-                sample.X[feature.version] = sample.X[feature.version].fillna(feature.nan)
+                sample.X[feature.version] = make_fillable(sample.X[feature.version]).fillna(feature.nan)
 
         # qualitative columns are read once: everything below works on their distinct values
         distinct = {
@@ -761,7 +762,7 @@ def _distinct(feature: BaseFeature, column: pd.Series) -> tuple[np.ndarray, pd.S
     codes, values = pd.factorize(column, use_na_sentinel=False)
     values = pd.Series(values, dtype=column.dtype)
     if feature.has_nan and feature.dropna:
-        values = values.fillna(feature.nan)
+        values = make_fillable(values).fillna(feature.nan)
     return codes, values
 
 

@@ -21,7 +21,7 @@ from AutoCarver.features.quantitatives import (
     get_quantitative_features,
 )
 from AutoCarver.features.quantitatives.datetime_feature import Resolution
-from AutoCarver.features.utils.base_feature import BaseFeature
+from AutoCarver.features.utils.base_feature import BaseFeature, make_fillable
 from AutoCarver.features.utils.grouped_list import GroupedList
 from AutoCarver.utils import fill_config
 
@@ -385,7 +385,8 @@ class Features:
         # numericals stored without datetimes; the ``quantitatives`` view recombines them
         self._numericals = [f for f in get_quantitative_features(features) if not f.is_datetime]
 
-        if not (self.categoricals or self.quantitatives or self.ordinals or self._nested):
+        # a fitted set may have lost all its features (e.g. a carver found none worth keeping)
+        if not config["is_fitted"] and not (self.categoricals or self.quantitatives or self.ordinals or self._nested):
             raise ValueError(
                 f"[{self}] No feature passed as input. Please provide column names"
                 " by setting categoricals, numericals, ordinals, datetimes or nested."
@@ -699,10 +700,14 @@ class Features:
         """fills nans of a DataFrame"""
 
         # fills features with nans when dropna is True
-        X.fillna(
-            {feature.version: feature.nan for feature in self if feature.has_nan and (feature.dropna or ignore_dropna)},
-            inplace=True,
-        )
+        nans = {
+            feature.version: feature.nan for feature in self if feature.has_nan and (feature.dropna or ignore_dropna)
+        }
+        for version in nans:
+            fillable = make_fillable(X[version])
+            if fillable.dtype != X[version].dtype:
+                X[version] = fillable
+        X.fillna(nans, inplace=True)
 
         return X
 
