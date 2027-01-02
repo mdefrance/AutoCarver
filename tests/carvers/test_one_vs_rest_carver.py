@@ -11,6 +11,7 @@ from sklearn.utils.validation import check_is_fitted
 from AutoCarver.carvers.one_vs_rest_carver import OneVsRestCarver, get_one_vs_rest
 from AutoCarver.carvers.utils.base_carver import BaseCarver, Sample, Samples
 from AutoCarver.combinations import (
+    BicCombinations,
     CombinationEvaluator,
     CramervCombinations,
     KruskalCombinations,
@@ -150,7 +151,7 @@ def test_one_vs_rest_carver_initialization():
     assert carver.features.versions == features.versions
     assert carver.features is not features  # carver works on its own copy
     assert carver.config["dropna"] is True
-    assert isinstance(carver.combination_evaluator, TschuprowtCombinations)
+    assert isinstance(carver.combination_evaluator, BicCombinations)
     assert carver.max_n_mod == 5
 
     max_n_mod = 8

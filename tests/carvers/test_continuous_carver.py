@@ -11,6 +11,7 @@ from AutoCarver import ContinuousCarver
 from AutoCarver.carvers.continuous_carver import get_target_values_by_modality
 from AutoCarver.carvers.utils.base_carver import Sample, Samples
 from AutoCarver.combinations import (
+    BicContinuousCombinations,
     CombinationEvaluator,
     CramervCombinations,
     KruskalCombinations,
@@ -92,7 +93,7 @@ def test_continuous_carver_initialization():
     assert carver.features.versions == features.versions
     assert carver.features is not features  # carver works on its own copy
     assert carver.config["dropna"] is True
-    assert isinstance(carver.combination_evaluator, KruskalCombinations)
+    assert isinstance(carver.combination_evaluator, BicContinuousCombinations)
     assert carver.max_n_mod == 5
 
     max_n_mod = 8

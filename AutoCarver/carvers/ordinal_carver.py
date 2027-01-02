@@ -9,7 +9,7 @@ import pandas as pd
 
 from AutoCarver.carvers.binary_carver import get_crosstab
 from AutoCarver.carvers.utils.base_carver import BaseCarver, Samples, parallel_aggregate
-from AutoCarver.combinations import CombinationEvaluator, KendallTauCCombinations
+from AutoCarver.combinations import BicOrdinalCombinations, CombinationEvaluator
 from AutoCarver.combinations.ordinal.ordinal_target_rates import (
     OrdinalTargetRate,
     TargetMeanLevel,
@@ -28,11 +28,10 @@ class OrdinalCarver(BaseCarver):
     The target must be **integer-encoded** with ordered levels (e.g. ``1..K``,
     ``K > 2``); the level order is taken from the ascending integer values.
 
-    For ordinal targets, Kendall's :ref:`tau_c` is the default association
-    measure to sort combinations — it rewards groupings whose order matches the
-    target's while favouring robust, parsimonious cardinality. :ref:`tau_b` and
-    the original Somers' D (:ref:`somersd`) are also available via
-    ``combination_evaluator``.
+    For ordinal targets, :ref:`BIC <BicCombinations>` is the default association
+    measure to sort combinations. It does not use the order of the levels when ranking;
+    Kendall's :ref:`tau_c`, :ref:`tau_b` and the original Somers' D (:ref:`somersd`)
+    do, and are also available via ``combination_evaluator``.
 
     ``target_scale`` declares how the integer encoding of the levels should be
     read (it drives the modality pre-sort and the viability rate; the rank-based
@@ -52,10 +51,10 @@ class OrdinalCarver(BaseCarver):
 
     __name__ = "OrdinalCarver"
     is_y_ordinal = True
-    _default_evaluator = KendallTauCCombinations
+    _default_evaluator = BicOrdinalCombinations
     _evaluator_trait = "is_y_ordinal"
     _target_kind = "ordinal targets"
-    _evaluator_choices = "KendallTauCCombinations, KendallTauBCombinations, SomersDCombinations"
+    _evaluator_choices = "BicOrdinalCombinations, KendallTauCCombinations, KendallTauBCombinations, SomersDCombinations"
 
     @extend_docstring(BaseCarver.__init__, exclude=["combination_evaluator"])
     def __init__(
@@ -74,10 +73,11 @@ class OrdinalCarver(BaseCarver):
         combination_evaluator : CombinationEvaluator, optional
             Pre-built evaluator instance measuring association between
             :class:`Features` and an ordinal target. Defaults to
-            :class:`KendallTauCCombinations`.
+            :class:`BicOrdinalCombinations`.
 
-            Choose from: :class:`KendallTauCCombinations` (default),
-            :class:`KendallTauBCombinations`, :class:`SomersDCombinations`.
+            Choose from: :class:`BicOrdinalCombinations` (default),
+            :class:`KendallTauCCombinations`, :class:`KendallTauBCombinations`,
+            :class:`SomersDCombinations`.
 
         target_scale : "ridit", "level" or dict, optional
             How the integer encoding of the target levels is read, by default

@@ -5,7 +5,15 @@ import pandas as pd
 import pytest
 
 from AutoCarver import BinaryCarver, ContinuousCarver, MulticlassCarver, OrdinalCarver
-from AutoCarver.combinations import CombinationEvaluator, KendallTauCCombinations, TschuprowtMulticlassCombinations
+from AutoCarver.combinations import (
+    BicCombinations,
+    BicContinuousCombinations,
+    BicMulticlassCombinations,
+    BicOrdinalCombinations,
+    CombinationEvaluator,
+    KendallTauCCombinations,
+    TschuprowtMulticlassCombinations,
+)
 from AutoCarver.features import Features
 
 CARVERS = {
@@ -13,6 +21,13 @@ CARVERS = {
     "multiclass": MulticlassCarver,
     "ordinal": OrdinalCarver,
     "continuous": ContinuousCarver,
+}
+
+BIC = {
+    "binary": BicCombinations,
+    "multiclass": BicMulticlassCombinations,
+    "ordinal": BicOrdinalCombinations,
+    "continuous": BicContinuousCombinations,
 }
 
 
@@ -44,6 +59,7 @@ def _fit(target: str, evaluator, *, nan: bool = False, dev: bool = False, min_fr
 @pytest.mark.parametrize(
     "target, evaluator_cls",
     [
+        *BIC.items(),
         ("multiclass", TschuprowtMulticlassCombinations),
         ("ordinal", KendallTauCCombinations),
     ],

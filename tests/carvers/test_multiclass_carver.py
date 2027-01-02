@@ -12,6 +12,7 @@ from sklearn.utils.validation import check_is_fitted
 from AutoCarver.carvers.multiclass_carver import MulticlassCarver
 from AutoCarver.carvers.utils.base_carver import Sample, Samples
 from AutoCarver.combinations import (
+    BicMulticlassCombinations,
     CombinationEvaluator,
     CramervMulticlassCombinations,
     KruskalCombinations,
@@ -41,7 +42,7 @@ def test_multiclass_carver_initialization():
     assert carver.features.versions == features.versions
     assert carver.features is not features  # carver works on its own copy
     assert carver.config["dropna"] is True
-    assert isinstance(carver.combination_evaluator, TschuprowtMulticlassCombinations)
+    assert isinstance(carver.combination_evaluator, BicMulticlassCombinations)
     assert carver.max_n_mod == 5
 
     carver = MulticlassCarver(
