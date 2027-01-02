@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 
 from AutoCarver.combinations.multiclass.multiclass_target_rates import CAScoreRate, MulticlassTargetRate
+from AutoCarver.combinations.utils.bic import BicCombinationEvaluator
 from AutoCarver.combinations.utils.combination_evaluator import AggregatedSample, CombinationEvaluator
 from AutoCarver.combinations.utils.combinations import group_crosstab
 from AutoCarver.combinations.utils.dp import (
@@ -183,6 +184,16 @@ class CramervMulticlassCombinations(MulticlassCombinationEvaluator):
     """
 
     sort_by = "cramerv"
+
+
+class BicMulticlassCombinations(BicCombinationEvaluator, MulticlassCombinationEvaluator):
+    """BIC based combination evaluation toolkit for a multiclass target.
+
+    See :ref:`BicCombinations`.
+    """
+
+    def _fit_target_rate(self) -> None:
+        self.target_rate.fit_axis(self.samples.train.xagg)  # type: ignore
 
 
 # ---------------------------------------------------------------------------

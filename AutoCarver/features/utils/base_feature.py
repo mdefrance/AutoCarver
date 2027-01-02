@@ -69,7 +69,7 @@ class BaseFeature(ABC):
 
         # statistics and history (populated by carver)
         self._statistics: dict[str, Any] | None = None
-        self._history: list[dict[str, Any]] = []
+        self._history = []
 
         # per-feature state the evaluator's target rate was fit on (ridit reference,
         # CA axis), snapshotted alongside statistics so AutoCarver.stability can

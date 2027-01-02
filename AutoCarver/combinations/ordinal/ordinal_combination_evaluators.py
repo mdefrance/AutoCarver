@@ -12,6 +12,7 @@ from AutoCarver.combinations.ordinal.ordinal_target_rates import (
     TargetMeanLevel,
     TargetMeanRidit,
 )
+from AutoCarver.combinations.utils.bic import BicCombinationEvaluator
 from AutoCarver.combinations.utils.combination_evaluator import AggregatedSample, CombinationEvaluator
 from AutoCarver.combinations.utils.combinations import group_crosstab
 from AutoCarver.combinations.utils.dp import (
@@ -211,6 +212,16 @@ class SomersDCombinations(OrdinalCombinationEvaluator):
     """
 
     sort_by = "somersd"
+
+
+class BicOrdinalCombinations(BicCombinationEvaluator, OrdinalCombinationEvaluator):
+    """BIC based combination evaluation toolkit for an ordinal target.
+
+    See :ref:`BicCombinations`. The order of the target levels is not used by the BIC itself.
+    """
+
+    def _fit_target_rate(self) -> None:
+        self.target_rate.fit_reference(self.samples.train.xagg)  # type: ignore
 
 
 # ---------------------------------------------------------------------------
