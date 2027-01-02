@@ -17,6 +17,10 @@ from tqdm.auto import tqdm
 
 from AutoCarver.carvers.utils.pretty_print import index_mapper, prettier_xagg
 from AutoCarver.combinations import (
+    BicCombinations,
+    BicContinuousCombinations,
+    BicMulticlassCombinations,
+    BicOrdinalCombinations,
     CombinationEvaluator,
     CramervCombinations,
     CramervMulticlassCombinations,
@@ -45,7 +49,7 @@ if _has_idisplay:
 
 # Maps a serialized combination_evaluator.sort_by back to its candidate evaluator
 # class(es) (used by load()). Binary and multiclass evaluators share the same
-# sort_by strings ("tschuprowt", "cramerv"), so a sort_by can map to more than
+# sort_by strings ("tschuprowt", "cramerv"; "bic" for all families), so a sort_by can map to more than
 # one class — disambiguated in load() by trying each candidate against the
 # carver being loaded (its __init__ guard rejects the wrong family).
 _EVALUATORS_BY_SORT_BY: dict[str, list[type[CombinationEvaluator]]] = {}
@@ -58,6 +62,10 @@ for _evaluator_cls in (
     SomersDCombinations,
     TschuprowtMulticlassCombinations,
     CramervMulticlassCombinations,
+    BicCombinations,
+    BicContinuousCombinations,
+    BicOrdinalCombinations,
+    BicMulticlassCombinations,
 ):
     _EVALUATORS_BY_SORT_BY.setdefault(_evaluator_cls.sort_by, []).append(_evaluator_cls)
 

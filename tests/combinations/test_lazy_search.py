@@ -9,7 +9,7 @@ import pytest
 from scipy.stats import random_table
 
 from AutoCarver import BinaryCarver, Features
-from AutoCarver.combinations import TschuprowtCombinations
+from AutoCarver.combinations import BicCombinations, TschuprowtCombinations
 from AutoCarver.combinations.binary.binary_target_rates import TargetMean
 from AutoCarver.combinations.utils.dp import BestPartitions, exclude_empty_segments
 from AutoCarver.combinations.utils.significance import _level_codes, _shuffled_stat_tail
@@ -63,7 +63,7 @@ def _sample(seed: int, n: int = 600) -> tuple[pd.DataFrame, pd.Series]:
     return pd.DataFrame({"x": np.where(rng.random(n) < 0.1, np.nan, x)}), y
 
 
-@pytest.mark.parametrize("evaluator", [TschuprowtCombinations])
+@pytest.mark.parametrize("evaluator", [BicCombinations, TschuprowtCombinations])
 @pytest.mark.parametrize("cv", [0, 3])
 def test_batched_viability_tests_give_the_history_of_one_by_one_tests(evaluator, cv: int) -> None:
     class SameRate(TargetMean):
