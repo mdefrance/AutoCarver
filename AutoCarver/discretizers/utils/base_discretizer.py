@@ -310,7 +310,7 @@ class BaseDiscretizer(ABC, BaseEstimator, TransformerMixin):
         if not isinstance(y, pd.Series):  # checking for y's type
             raise ValueError(f"[{self.__name__}] y must be a pandas.Series, passed {type(y)}")
 
-        if any(y.isna()):  # checking for nans in the target
+        if y.isna().any():  # checking for nans in the target
             raise ValueError(f"[{self.__name__}] y should not contain numpy.nan")
 
     def _prepare_X(self, X: pd.DataFrame) -> pd.DataFrame:
@@ -384,7 +384,7 @@ class BaseDiscretizer(ABC, BaseEstimator, TransformerMixin):
                 self._prepare_y(sample.y)
 
                 # checking for matching indices
-                if not len(sample.y.index) == len(sample.X.index) or not all(sample.y.index == sample.X.index):
+                if not len(sample.y.index) == len(sample.X.index) or not (sample.y.index == sample.X.index).all():
                     raise ValueError(f"[{self.__name__}] X and y must have the same indices.")
 
         return sample
@@ -517,7 +517,7 @@ class BaseDiscretizer(ABC, BaseEstimator, TransformerMixin):
         if self.config["n_jobs"] > 1 and len(quantitatives) > 1:
             # threaded: hand each thread its own column copy (pandas 2.x has no copy-on-write) so the
             # in-place nan-masking never races on the shared frame.
-            def _one(feature: BaseFeature) -> tuple[str, np.ndarray]:
+            def _one(feature: BaseFeature) -> tuple[str, np.ndarray | pd.api.extensions.ExtensionArray]:
                 return transform_quantitative_feature(feature, sample.X[feature.version].copy(), x_len)
 
             with ThreadPoolExecutor(max_workers=self.config["n_jobs"]) as executor:
@@ -557,7 +557,9 @@ class BaseDiscretizer(ABC, BaseEstimator, TransformerMixin):
         # numeric cast (``unfillna`` would have turned it into NaN anyway).
         for feature in qualitatives:
             col = sample.X[feature.version]
-            mapped = col.map(feature.label_per_value)
+            # each distinct value is mapped once
+            codes, values = pd.factorize(col, use_na_sentinel=False)
+            mapped = pd.Series(values).map(feature.label_per_value).take(codes).set_axis(col.index)
             if mapped.isna().any():
                 use_mapped = mapped.notna()
                 if feature.has_nan and not feature.dropna:
@@ -762,7 +764,9 @@ def cast_datetime_features(features: Features, X: pd.DataFrame) -> pd.DataFrame:
     return X
 
 
-def transform_quantitative_feature(feature: BaseFeature, df_feature: pd.Series, x_len: int) -> tuple[str, np.ndarray]:
+def transform_quantitative_feature(
+    feature: BaseFeature, df_feature: pd.Series, x_len: int
+) -> tuple[str, np.ndarray | pd.api.extensions.ExtensionArray]:
     """Transforms a quantitative feature"""
     del x_len  # kept for call-signature compatibility; searchsorted no longer needs it
 
@@ -773,7 +777,8 @@ def transform_quantitative_feature(feature: BaseFeature, df_feature: pd.Series, 
     feature_nans = (df_feature == feature.nan) | df_feature.isna()
 
     # converting nans to there corresponding quantile (if it was grouped to a quantile)
-    if any(feature_nans):
+    has_nans = bool(feature_nans.any())
+    if has_nans:
         # quantile with which nans have been grouped
         nan_group = feature.values.get_group(feature.nan)
 
@@ -807,12 +812,21 @@ def transform_quantitative_feature(feature: BaseFeature, df_feature: pd.Series, 
         # out-of-range indices are exactly the (masked) nan positions — overwritten below; clip so
         # the fancy-index stays valid (matches np.select leaving nans to ``default``).
         np.clip(idx, 0, len(labels) - 1, out=idx)
-        grouped = labels[idx]
+
+        # reinstating nans
+        if has_nans:
+            labels = np.append(labels, [feature.label_per_value.get(feature.nan, np.nan)])
+            idx[feature_nans.to_numpy()] = len(labels) - 1
+
+        # type inferred from the few labels in use, instead of from every row
+        used = np.bincount(idx, minlength=len(labels)) > 0
+        in_use = pd.Series(labels[used], dtype=object if not used.any() else None).infer_objects()
+        return feature.version, in_use.array.take(np.cumsum(used)[idx] - 1)
 
     df_feature = pd.Series(grouped, index=raw_index)
 
     # reinstating nans otherwise nan is converted to 'nan' by numpy
-    if any(feature_nans):
+    if has_nans:
         df_feature[feature_nans] = feature.label_per_value.get(feature.nan, np.nan)
 
     # returning the ndarray (not list(...)): the caller rebuilds a DataFrame from these, and
