@@ -787,30 +787,6 @@ class CombinationEvaluator(ABC, Generic[XAgg]):
                 return viable
             top_k *= 4
 
-    def _search_escalating_nan(self, run_round: Callable[[int], tuple[list[dict], int]]) -> dict | None:
-        """NaN fan-out search with ×4 ``top_k`` escalation.
-
-        ``run_round(top_k)`` returns ``(scored_variants, n_base_partitions)`` —
-        the fanned-out+scored NaN variants and the number of base (non-NaN) DP
-        partitions (drives the exhaustion check). Variants are walked with a
-        shared ``historized`` dedup set so combinations carried over from a
-        smaller ``top_k`` are not re-tested. Grows ×4 until a robust variant is
-        found, the DP is exhausted (``n_base < top_k``), or escalation is
-        disabled. Shared by the binary/continuous NaN DPs.
-        """
-        historized: set[tuple] = set()
-        top_k = self.dp_top_k_initial
-        while True:
-            scored, n_base = run_round(top_k)
-            viable = self._walk_nan_variants(scored, historized)
-            if viable is not None:
-                return viable
-            if n_base < top_k:
-                return None  # DP exhausted every consecutive partition
-            if not self._escalation_allowed():
-                return None
-            top_k *= 4
-
     def _rebuild_winner_xagg(self, viable: dict | None) -> None:
         """Rebuild the grouped train xagg for the selected winner in place.
 
@@ -919,27 +895,6 @@ class CombinationEvaluator(ABC, Generic[XAgg]):
                 return combination, i + 1
             i += 1
         return None, i
-
-    def _walk_nan_variants(self, scored: list[dict], historized: set[tuple]) -> dict | None:
-        """Walk NaN-fanout variants in metric-desc order, dedup'd by partition.
-
-        Used by the subclasses' ``_get_best_combination_with_nan`` after
-        DP top-K base partitions have been fanned out across NaN placements
-        and scored. ``historized`` is updated in place: variants already
-        tested in a previous progressive-top-K iteration are skipped (not
-        re-tested, not re-historized).
-        """
-        for combination in scored:
-            key = _variant_key(combination["combination"])
-            if key in historized:
-                continue
-            historized.add(key)
-            test_results = self._test_viability_train(combination)
-            test_results = self._test_robustness(test_results, combination)
-            self._historize_combination(combination, test_results)
-            if test_results[Keys.VIABLE.value]:
-                return combination
-        return None
 
     @abstractmethod
     def _grouper(self, xagg: AggregatedSample, groupby: dict[str, str]) -> XAgg:
@@ -1171,15 +1126,3 @@ def not_seen(partitions: Iterable[Partition], seen: set[tuple]) -> Iterator[Part
         if key not in seen:
             seen.add(key)
             yield partition
-
-
-def _variant_key(combination: list[list]) -> tuple:
-    """Canonical hashable key identifying a (consecutive) combination.
-
-    Used by :meth:`CombinationEvaluator._walk_nan_variants` to skip variants
-    already tested in a previous progressive-top-K iteration. Order matters
-    semantically (``consecutive_combinations`` always preserves raw_index
-    order, and :func:`combination_formatter` picks ``group[0]`` as leader)
-    so a positional tuple-of-tuples is the right shape.
-    """
-    return tuple(tuple(g) for g in combination)
