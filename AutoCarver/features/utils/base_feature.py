@@ -327,7 +327,24 @@ class BaseFeature(ABC):
 
     def historize(self, combination: dict[str, Any]) -> None:
         """Appends a single combination to history."""
-        self._history.append(combination)
+        self._pending_history.append([combination])
+
+    def historize_many(self, combinations: Iterable[dict[str, Any]]) -> None:
+        """Appends combinations to history, going through them only when the history is read."""
+        self._pending_history.append(combinations)
+
+    @property
+    def _history(self) -> list[dict[str, Any]]:
+        """Combinations historized so far."""
+        for combinations in self._pending_history:
+            self._written_history.extend(combinations)
+        self._pending_history = []
+        return self._written_history
+
+    @_history.setter
+    def _history(self, value: list[dict[str, Any]]) -> None:
+        self._written_history = value
+        self._pending_history: list[Iterable[dict[str, Any]]] = []
 
     # ------------------------------------------------------------------
     # abstract methods
