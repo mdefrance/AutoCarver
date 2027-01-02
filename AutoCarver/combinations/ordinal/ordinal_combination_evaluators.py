@@ -39,7 +39,7 @@ class OrdinalCombinationEvaluator(CombinationEvaluator[pd.DataFrame], ABC):
     computed per combination; concrete subclasses pick which one ranks
     combinations via :attr:`sort_by`:
 
-    * :ref:`tau_c` — Kendall/Stuart's tau-c (**default**, rectangular-table
+    * :ref:`tau_c` — Kendall/Stuart's tau-c (rectangular-table
       correction; self-balances to a robust, meaningful number of modalities);
     * :ref:`tau_b` — Kendall's tau-b (matches :func:`scipy.stats.kendalltau`);
     * :ref:`somersd` — the original asymmetric Somers' D ``D(Y|X)`` (target given
@@ -176,7 +176,7 @@ class OrdinalCombinationEvaluator(CombinationEvaluator[pd.DataFrame], ABC):
 
 
 class KendallTauCCombinations(OrdinalCombinationEvaluator):
-    """Kendall's tau-c based combination evaluation toolkit (ordinal default).
+    """Kendall's tau-c based combination evaluation toolkit for an ordinal target.
 
     Stuart's tau-c applies a ``min(r, c)`` correction tailored to **rectangular**
     tables — exactly our shape (few feature groups × many target levels) — so its

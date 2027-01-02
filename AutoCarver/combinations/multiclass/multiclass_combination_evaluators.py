@@ -32,7 +32,7 @@ class MulticlassCombinationEvaluator(CombinationEvaluator[pd.DataFrame], ABC):
     columns. Concrete subclasses pick which chi²-family statistic ranks
     combinations via :attr:`sort_by`:
 
-    * :ref:`tschuprowt` — Tschuprow's T (**default**), whose ``sqrt((B-1)(K-1))``
+    * :ref:`tschuprowt` — Tschuprow's T, whose ``sqrt((B-1)(K-1))``
       correction stays comparable across combinations with different group
       counts;
     * :ref:`cramerv` — Cramér's V.
@@ -163,7 +163,7 @@ class MulticlassCombinationEvaluator(CombinationEvaluator[pd.DataFrame], ABC):
 
 
 class TschuprowtMulticlassCombinations(MulticlassCombinationEvaluator):
-    """Tschuprow's T based combination evaluation toolkit (multiclass default).
+    """Tschuprow's T based combination evaluation toolkit for a multiclass target.
 
     Search uses :ref:`progressive top-K interval DP <DPChi2>` over the
     closed-form Pearson :math:`\\chi^2` decomposition, generalised to a

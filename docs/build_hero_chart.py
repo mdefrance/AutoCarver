@@ -6,7 +6,7 @@ after ``BinaryCarver`` with Cramér's V (``CramervCombinations``), a handful of
 auditable buckets that keep the rise-then-fall shape of income with age, checked
 on a dev sample. Used as the README and docs hero image and the social card.
 
-Cramér's V is used because the default Tschuprow's T keeps only 2 buckets here
+Cramér's V is used because Tschuprow's T keeps only 2 buckets here
 (young vs the rest): its per-group penalty favours one dominant split.
 
 Writes to ``docs/source/_static/``:

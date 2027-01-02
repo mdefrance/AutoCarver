@@ -80,7 +80,7 @@ uncorrected, above a real weak signal on 100,000 rows (:math:`V = 0.039`), and
 * The correction removes the chance level of **one** table. It does not add a
   penalty per group, so Cramér's :math:`V` on a binary target (denominator
   :math:`\min(\tilde r, \tilde c) - 1 = \tilde c - 1`, the same for every :math:`k`)
-  still tends to the largest :math:`k`. Tschuprow's :math:`T`, the binary default,
+  still tends to the largest :math:`k`. Tschuprow's :math:`T`
   carries that penalty through its :math:`\sqrt{\tilde r - 1}` denominator.
 * No unbiased estimator of :math:`\phi^2` exists at any sample size (Dwyer, 2026).
   Bergsma's correction is the lowest-error closed form for single tables with few
@@ -172,8 +172,8 @@ suite ``tests/properties/combinations/test_ordinal_combinations_properties.py``.
 
 .. _tau_c:
 
-Kendall/Stuart's :math:`\tau_c` (ordinal default)
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+Kendall/Stuart's :math:`\tau_c`
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 Stuart's tau-c applies a :math:`\min(r, c)` correction tailored to
 **rectangular** tables — exactly our shape (few feature groups × many target
