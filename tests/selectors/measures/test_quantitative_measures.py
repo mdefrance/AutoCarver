@@ -1,5 +1,6 @@
 """Set of tests for Qualitative correlation measures module."""
 
+import json
 from importlib.util import find_spec
 
 import numpy as np
@@ -547,3 +548,17 @@ def test_distance_measure_without_dcor_names_the_extra(monkeypatch) -> None:
     x = pd.Series([1.0, 2.0, 3.0])
     with raises(ImportError, match=r"autocarver\[dcor\]"):
         DistanceMeasure().compute_association(x, x)
+
+
+@mark.parametrize(
+    "measure, expected",
+    [
+        (ZscoreOutlierMeasure(), {"min": 1.0, "max": 10.0, "mean": 5.5, "std": approx(3.02765, abs=1e-5)}),
+        (IqrOutlierMeasure(), {"q1": 3.25, "median": 5.5, "q3": 7.75}),
+    ],
+)
+def test_outlier_measures_keep_their_extra_info(measure: BaseMeasure, expected: dict, series_data: pd.Series) -> None:
+    measure.compute_association(series_data)
+    info = json.loads(json.dumps(measure.info))  # measures are saved along with the features
+    assert {key: info[key] for key in expected} == expected
+    assert info["is_default"] == measure.is_default
