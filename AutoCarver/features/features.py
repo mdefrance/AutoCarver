@@ -1,8 +1,5 @@
-"""Defines a set of features"""
-
 from collections.abc import Iterable
-from dataclasses import dataclass
-from typing import TypeVar, overload
+from typing import TypedDict, TypeVar, overload
 from warnings import warn
 
 import numpy as np
@@ -24,8 +21,9 @@ from AutoCarver.features.quantitatives import (
     get_quantitative_features,
 )
 from AutoCarver.features.quantitatives.datetime_feature import Resolution
-from AutoCarver.features.utils.base_feature import BaseFeature
+from AutoCarver.features.utils.base_feature import BaseFeature, make_fillable
 from AutoCarver.features.utils.grouped_list import GroupedList
+from AutoCarver.utils import fill_config
 
 # Generic over BaseFeature subclasses — lets helpers below preserve the
 # concrete type of feature lists (e.g. list[CategoricalFeature] in → out).
@@ -79,26 +77,40 @@ def per_modality_columns() -> frozenset[str]:
     return _STRUCTURAL_COLUMNS | _target_rate_column_names()
 
 
-@dataclass
-class FeaturesConfig:
+class FeaturesConfig(TypedDict, total=False):
     """Collection-level config applied to each feature in a :class:`Features`.
 
     Internal feature state (``nan``/``default``/``ordinal_encoding``/…) is not part of
-    the public ``BaseFeature`` constructor — pass them via this dataclass to ``Features``
-    or ``Features.from_list`` and they are propagated to each constituent feature.
+    the public ``BaseFeature`` constructor — pass them in this typed dictionary to
+    ``Features`` or ``Features.from_list`` and they are propagated to each constituent
+    feature. Every key is optional (``nan``/``default``: ``None``, the flags: ``False``),
+    e.g. ``Features(categoricals=[...], config={"default": "__OTHER__"})``. Unknown keys
+    raise a ``TypeError``.
 
     ``datetime_resolution`` sets :class:`DatetimeFeature`'s ``resolution`` for every datetime
-    feature (``None`` keeps each feature's own, ``"s"`` by default).
+    feature (left out or ``None``: each feature keeps its own, ``"s"`` by default).
     """
 
-    nan: str | None = None
-    default: str | None = None
-    ordinal_encoding: bool = False
-    is_fitted: bool = False
-    has_nan: bool = False
-    has_default: bool = False
-    dropna: bool = False
-    datetime_resolution: Resolution | None = None
+    nan: str | None
+    default: str | None
+    ordinal_encoding: bool
+    is_fitted: bool
+    has_nan: bool
+    has_default: bool
+    dropna: bool
+    datetime_resolution: Resolution | None
+
+
+_DEFAULT_CONFIG: FeaturesConfig = {
+    "nan": None,
+    "default": None,
+    "ordinal_encoding": False,
+    "is_fitted": False,
+    "has_nan": False,
+    "has_default": False,
+    "dropna": False,
+    "datetime_resolution": None,
+}
 
 
 def infer_feature_kind(dtype) -> str | None:
@@ -361,8 +373,8 @@ class Features:
     def _build(self, features: list[BaseFeature], config: FeaturesConfig | None) -> None:
         """Shared construction body: apply config and group by type."""
 
-        if config is not None:
-            apply_collection_state(features, config)
+        config = fill_config(config, _DEFAULT_CONFIG)
+        apply_collection_state(features, config)
 
         self._categoricals = get_categorical_features(features)
         self._ordinals = get_ordinal_features(features)
@@ -373,7 +385,8 @@ class Features:
         # numericals stored without datetimes; the ``quantitatives`` view recombines them
         self._numericals = [f for f in get_quantitative_features(features) if not f.is_datetime]
 
-        if not (self.categoricals or self.quantitatives or self.ordinals or self._nested):
+        # a fitted set may have lost all its features (e.g. a carver found none worth keeping)
+        if not config["is_fitted"] and not (self.categoricals or self.quantitatives or self.ordinals or self._nested):
             raise ValueError(
                 f"[{self}] No feature passed as input. Please provide column names"
                 " by setting categoricals, numericals, ordinals, datetimes or nested."
@@ -387,7 +400,7 @@ class Features:
         # the collection value back onto every feature, silently dropping a restored encoding.
         self._dropna = bool(features) and all(feature.dropna for feature in features)
         self._ordinal_encoding = bool(features) and all(feature.ordinal_encoding for feature in features)
-        self.is_fitted = config.is_fitted if config is not None else False
+        self.is_fitted = config["is_fitted"]
 
     def __repr__(self) -> str:
         """Returns names of all features"""
@@ -660,7 +673,7 @@ class Features:
             return
         raise KeyError(f"[{self.__name__}] feature {updated.version!r} not in Features")
 
-    def check_values(self, X: pd.DataFrame) -> None:
+    def check_values(self, X: pd.DataFrame | dict[str, pd.Series]) -> None:
         """Cheks for unexpected values for each feature in columns of DataFrame X"""
         # iterating over all features
         for feature in self:
@@ -687,10 +700,14 @@ class Features:
         """fills nans of a DataFrame"""
 
         # fills features with nans when dropna is True
-        X.fillna(
-            {feature.version: feature.nan for feature in self if feature.has_nan and (feature.dropna or ignore_dropna)},
-            inplace=True,
-        )
+        nans = {
+            feature.version: feature.nan for feature in self if feature.has_nan and (feature.dropna or ignore_dropna)
+        }
+        for version in nans:
+            fillable = make_fillable(X[version])
+            if fillable.dtype != X[version].dtype:
+                X[version] = fillable
+        X.fillna(nans, inplace=True)
 
         return X
 
@@ -894,33 +911,34 @@ def apply_collection_state(features: list[BaseFeature], config: FeaturesConfig) 
     # nan/default are string config — propagate when explicitly provided (non-None).
     # The booleans use *truthy-only* propagation: a collection-level False shouldn't
     # override per-feature state (matters on Features.load, where per-feature is_fitted
-    # is restored True from JSON while FeaturesConfig.is_fitted is False).
+    # is restored True from JSON while the config's "is_fitted" is False).
     # The bool sets bypass property setters because features have no values yet at
     # construction time (the dropna/ordinal_encoding setters would otherwise raise).
+    nan, default, datetime_resolution = config["nan"], config["default"], config["datetime_resolution"]
     for feature in features:
-        if config.nan is not None:
-            feature.nan = config.nan
+        if nan is not None:
+            feature.nan = nan
 
-        if config.default is not None:
-            feature.default = config.default
+        if default is not None:
+            feature.default = default
 
-        if config.ordinal_encoding:
+        if config["ordinal_encoding"]:
             feature._ordinal_encoding = True
 
-        if config.dropna:
+        if config["dropna"]:
             feature._dropna = True
 
-        if config.has_nan:
+        if config["has_nan"]:
             feature.has_nan = True
 
-        if config.has_default:
+        if config["has_default"]:
             feature._has_default = True
 
-        if config.is_fitted:
+        if config["is_fitted"]:
             feature.is_fitted = True
 
-        if config.datetime_resolution is not None and isinstance(feature, DatetimeFeature):
-            feature.resolution = config.datetime_resolution
+        if datetime_resolution is not None and isinstance(feature, DatetimeFeature):
+            feature.resolution = datetime_resolution
 
 
 def get_names(features: list[BaseFeature]) -> list[str]:

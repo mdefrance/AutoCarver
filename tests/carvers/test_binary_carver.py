@@ -1,15 +1,17 @@
 import json
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 from pandas.api.types import is_numeric_dtype
-from pytest import FixtureRequest, fixture, raises
+from pytest import FixtureRequest, fixture, mark, raises
 from sklearn.model_selection import StratifiedKFold
 
 from AutoCarver import BinaryCarver
 from AutoCarver.carvers.binary_carver import get_crosstab
 from AutoCarver.carvers.utils.base_carver import Sample, Samples
 from AutoCarver.combinations import (
+    BicCombinations,
     CombinationEvaluator,
     CramervCombinations,
     KruskalCombinations,
@@ -18,6 +20,8 @@ from AutoCarver.combinations import (
 from AutoCarver.config import Constants
 from AutoCarver.discretizers import ProcessingConfig
 from AutoCarver.features import DatetimeFeature, Features, OrdinalFeature
+
+pytestmark = mark.usefixtures("without_signal_test")
 
 
 @fixture(params=[CramervCombinations, TschuprowtCombinations])
@@ -97,7 +101,7 @@ def test_binary_carver_initialization():
     assert carver.half_min_freq == 0.05
     assert carver.features.versions == features.versions
     assert carver.features is not features  # carver works on its own copy
-    assert carver.config.dropna is True
+    assert carver.config["dropna"] is True
 
 
 def test_binary_carver_fit_does_not_mutate_input_features():
@@ -135,7 +139,7 @@ def test_binary_carver_selection_consistent_after_reload(tmp_path: Path):
         return {feature.version: sorted(feature.measures) for feature in selected_features}
 
     assert measures_used(carver.features) == measures_used(loaded_carver.features)
-    assert isinstance(carver.combination_evaluator, TschuprowtCombinations)
+    assert isinstance(carver.combination_evaluator, BicCombinations)
     assert carver.max_n_mod == 5
 
     max_n_mod = 8
@@ -262,7 +266,8 @@ def test_carve_feature_with_best_combination(evaluator):
     carver._carve_feature(feature, xaggs, xaggs_dev, "1/1")
     print(feature.content)
     assert feature in carver.features
-    assert feature.content == {"low": ["low"], "medium": ["medium"], "high": ["high"]}
+    # n=4: the bias-corrected V/T (Bergsma 2013) keep 2 groups, not 3
+    assert feature.content == {"low": ["low"], "medium": ["high", "medium"]}
 
     # carving a feature
     feature = carver.features[2]
@@ -271,8 +276,7 @@ def test_carve_feature_with_best_combination(evaluator):
     assert feature in carver.features
     assert feature.content == {
         1.0: [1.0],
-        2.0: ["__NAN__", 2.0],
-        float("inf"): [3.0, float("inf")],
+        float("inf"): ["__NAN__", 2.0, 3.0, float("inf")],
     }
 
 
@@ -510,7 +514,8 @@ def test_fit_with_best_combination(evaluator):
     feature = carver.features[1]
     print(feature.content)
     assert feature in carver.features
-    assert feature.content == {"low": ["low"], "medium": ["medium"], "high": ["high"]}
+    # n=4: the bias-corrected V/T (Bergsma 2013) keep 2 groups, not 3
+    assert feature.content == {"low": ["low"], "medium": ["high", "medium"]}
 
     # carving a feature
     feature = carver.features[2]
@@ -518,8 +523,7 @@ def test_fit_with_best_combination(evaluator):
     assert feature in carver.features
     assert feature.content == {
         1.0: [1.0],
-        2.0: ["__NAN__", 2.0],
-        float("inf"): [3.0, float("inf")],
+        float("inf"): ["__NAN__", 2.0, 3.0, float("inf")],
     }
 
 
@@ -629,18 +633,17 @@ def test_binary_carver_fit_transform_with_small_data_not_ordinal(evaluator: Comb
 
     print(carver.features("feature1").content)
     print(X_transformed)
-    # Under Wilson-CI gating the borderline ``2.0`` bin survives on this n=4 sample,
-    # so feature3 keeps three numeric buckets (1, 2, >2); NaN folds into its
-    # ordinal-neighbour ``(1, 2]`` bin (grouping is label-independent).
+    # On this n=4 sample the bias-corrected V/T (Bergsma 2013) find no evidence for a
+    # third group: feature2 and feature3 carve to two buckets; NaN folds into (1, inf).
     expected = pd.DataFrame(
         {
             "feature1": ["A", "B, C", "A", "B, C"],
-            "feature2": ["low", "medium", "high", "high"],
+            "feature2": ["low", "medium to high", "medium to high", "medium to high"],
             "feature3": [
-                "(-inf, 1.00e+00]",
-                "(1.00e+00, 2.00e+00], __NAN__",
-                "(2.00e+00, inf)",
-                "(1.00e+00, 2.00e+00], __NAN__",
+                "(-inf, 1.0e+00]",
+                "(1.0e+00, inf), __NAN__",
+                "(1.0e+00, inf), __NAN__",
+                "(1.0e+00, inf), __NAN__",
             ],
         },
         index=idx,
@@ -695,11 +698,9 @@ def test_binary_carver_fit_transform_with_small_data_ordinal(evaluator: Combinat
     expected = pd.DataFrame(
         {
             "feature1": [0, 1, 0, 1],
-            "feature2": [0, 1, 2, 2],
-            # Under Wilson-CI gating the borderline ``2.0`` bin survives; NaN folds
-            # into its ordinal-neighbour ``2.0`` bin, leaving 3 buckets (codes 0/1/2)
-            # with the NaN row encoded as the ``2.0`` bucket (1).
-            "feature3": [0, 1, 2, 1],
+            # bias-corrected V/T on n=4: two buckets for feature2 and feature3, NaN in the upper one
+            "feature2": [0, 1, 1, 1],
+            "feature3": [0, 1, 1, 1],
         },
         index=idx,
     )
@@ -804,67 +805,48 @@ def test_binary_carver_fit_transform_with_large_data(evaluator: CombinationEvalu
 
     print(carver.features("feature1").content)
     print(X_transformed)
-    # Under Wilson-CI gating the categorical "B" and ordinal "medium"/"high" bins
-    # are no longer significantly under the min_freq floor at n=17, so the carver
-    # leaves them as their own labels instead of merging into "B, C" / "medium to high".
+    # n=17: the bias-corrected V/T (Bergsma 2013) keep 2 groups per feature; "B" (1 row)
+    # joins "C", "medium" (1 row) joins "low", and NaN folds into (-inf, 2].
     expected = pd.DataFrame(
         {
-            "feature1": [
-                "A",
-                "B",
-                "A",
-                "C",
-                "C",
-                "C",
-                "C",
-                "C",
-                "C",
-                "C",
-                "C",
-                "C",
-                "C",
-                "C",
-                "C",
-                "C",
-                "C",
-            ],
+            "feature1": ["A", "B, C", "A"] + ["B, C"] * 14,
             "feature2": [
-                "low",
-                "medium",
+                "low to medium",
+                "low to medium",
                 "high",
                 "high",
-                "low",
-                "low",
-                "low",
-                "low",
-                "low",
-                "low",
+                "low to medium",
+                "low to medium",
+                "low to medium",
+                "low to medium",
+                "low to medium",
+                "low to medium",
                 "high",
-                "low",
-                "low",
-                "low",
-                "low",
-                "low",
-                "low",
+                "low to medium",
+                "low to medium",
+                "low to medium",
+                "low to medium",
+                "low to medium",
+                "low to medium",
             ],
             "feature3": [
-                "(-inf, 1.00e+00]",
-                "(1.00e+00, 2.00e+00], __NAN__",
-                "(2.00e+00, inf)",
-                "(1.00e+00, 2.00e+00], __NAN__",
-                "(2.00e+00, inf)",
-                "(-inf, 1.00e+00]",
-                "(1.00e+00, 2.00e+00], __NAN__",
-                "(2.00e+00, inf)",
-                "(-inf, 1.00e+00]",
-                "(1.00e+00, 2.00e+00], __NAN__",
-                "(1.00e+00, 2.00e+00], __NAN__",
-                "(2.00e+00, inf)",
-                "(-inf, 1.00e+00]",
-                "(1.00e+00, 2.00e+00], __NAN__",
-                "(2.00e+00, inf)",
-                "(-inf, 1.00e+00]",
-                "(1.00e+00, 2.00e+00], __NAN__",
+                "(-inf, 2.0e+00], __NAN__",
+                "(-inf, 2.0e+00], __NAN__",
+                "(2.0e+00, inf)",
+                "(-inf, 2.0e+00], __NAN__",
+                "(2.0e+00, inf)",
+                "(-inf, 2.0e+00], __NAN__",
+                "(-inf, 2.0e+00], __NAN__",
+                "(2.0e+00, inf)",
+                "(-inf, 2.0e+00], __NAN__",
+                "(-inf, 2.0e+00], __NAN__",
+                "(-inf, 2.0e+00], __NAN__",
+                "(2.0e+00, inf)",
+                "(-inf, 2.0e+00], __NAN__",
+                "(-inf, 2.0e+00], __NAN__",
+                "(2.0e+00, inf)",
+                "(-inf, 2.0e+00], __NAN__",
+                "(-inf, 2.0e+00], __NAN__",
             ],
         },
         index=idx,
@@ -915,17 +897,17 @@ def test_binary_carver_fit_transform_with_target_only_nan(evaluator: Combination
     print(carver.features("feature1").content)
     print(X_transformed)
     # Here only NaN-ness predicts y (y=1 sits on the NaN row), so the numeric
-    # values carry no signal: feature3 collapses to a single ``(-inf, 3]`` bin
-    # with NaN kept as its own modality (label-independent ordinal carving).
+    # values carry no signal: feature3 keeps the observed rows in one ``(-inf, 3]``
+    # bin and the NaN row apart (its bucket also covers the empty ``(3, inf)``).
     expected = pd.DataFrame(
         {
             "feature1": ["A, B", "A, B", "A, B", "C"],
-            "feature2": ["low", "medium to high", "medium to high", "medium to high"],
+            "feature2": ["low to medium", "low to medium", "high", "high"],
             "feature3": [
                 "(-inf, 3.0e+00]",
                 "(-inf, 3.0e+00]",
                 "(-inf, 3.0e+00]",
-                "__NAN__",
+                "(3.0e+00, inf), __NAN__",
             ],
         },
         index=idx,
@@ -1010,9 +992,9 @@ def test_binary_carver_save_load(tmp_path: Path, evaluator: CombinationEvaluator
     for feature in carver.features:
         assert feature in loaded_carver.features
         assert feature.content == loaded_carver.features[feature.name].content
-    assert carver.config.dropna == loaded_carver.config.dropna
-    assert carver.config.verbose == loaded_carver.config.verbose
-    assert carver.config.copy == loaded_carver.config.copy
+    assert carver.config["dropna"] == loaded_carver.config["dropna"]
+    assert carver.config["verbose"] == loaded_carver.config["verbose"]
+    assert carver.config["copy"] == loaded_carver.config["copy"]
     assert carver.combination_evaluator.__class__ == loaded_carver.combination_evaluator.__class__
     assert carver.max_n_mod == loaded_carver.max_n_mod
     assert carver.combination_evaluator.sort_by == loaded_carver.combination_evaluator.sort_by
@@ -1060,9 +1042,9 @@ def test_binary_carver_save_load_keeps_config(tmp_path: Path):
     carver.save(tmp_path / "c.json")
     loaded_carver = BinaryCarver.load(tmp_path / "c.json")
 
-    assert loaded_carver.config.min_freq_alpha == 0.01
-    assert loaded_carver.config.dp_escalate is True
-    assert loaded_carver.config.rescue_rare is False
+    assert loaded_carver.config["min_freq_alpha"] == 0.01
+    assert loaded_carver.config["dp_escalate"] is True
+    assert loaded_carver.config["rescue_rare"] is False
 
 
 def test_binary_carver_load_file_without_new_config_keys(tmp_path: Path):
@@ -1082,9 +1064,9 @@ def test_binary_carver_load_file_without_new_config_keys(tmp_path: Path):
     carver_file.write_text(json.dumps(data), encoding="utf-8")
     loaded_carver = BinaryCarver.load(carver_file)
 
-    assert loaded_carver.config.dp_escalate is False
-    assert loaded_carver.config.y_level_scores is None
-    assert loaded_carver.config.min_freq_alpha == ProcessingConfig.min_freq_alpha
+    assert loaded_carver.config["dp_escalate"] is False
+    assert loaded_carver.config["y_level_scores"] is None
+    assert loaded_carver.config["min_freq_alpha"] == 0.05  # the default
     pd.testing.assert_frame_equal(carver.transform(X), loaded_carver.transform(X))
 
 
@@ -1532,3 +1514,74 @@ def test_binary_carver_progress_bar_only_when_verbose(monkeypatch, verbose: bool
     carver.fit(X, y)
 
     assert [call["disable"] for call in calls] == [not verbose]
+
+
+def _rare_but_predictive(scale: int) -> tuple[pd.DataFrame, pd.Series]:
+    """A (46%, rate 0.2), B (46%, rate 0.5) and a rare, strongly predictive r (8%, rate 0.9)."""
+    spec = {"A": (92 * scale, 0.2), "B": (92 * scale, 0.5), "r": (16 * scale, 0.9)}
+    feature, y = [], []
+    for label, (n_rows, rate) in spec.items():
+        n_pos = round(n_rows * rate)
+        feature += [label] * n_rows
+        y += [1] * n_pos + [0] * (n_rows - n_pos)
+    return pd.DataFrame({"feature": feature}), pd.Series(y)
+
+
+def test_binary_carver_wilson_gating_keeps_rare_bin_on_small_sample():
+    """End-to-end Wilson gating of min_freq: r is at 8% < min_freq=10% in both samples.
+
+    At n=200 it is not significantly below the floor (Wilson upper ≈ 0.126), so it keeps its own
+    bucket; at n=20,000 it is (Wilson upper ≈ 0.084), so it is merged. Cramér's V never prefers
+    fewer groups, so only the viability gate can decide here.
+    """
+    for scale, expected in (
+        (1, {"A": ["A"], "B": ["B"], "r": ["r"]}),
+        (100, {"A": ["A"], "B": ["r", "B"]}),
+    ):
+        X, y = _rare_but_predictive(scale)
+        carver = BinaryCarver(
+            min_freq=0.1,
+            max_n_mod=5,
+            features=Features(categoricals=["feature"]),
+            combination_evaluator=CramervCombinations(),
+        )
+        carver.fit(X, y, X_dev=X, y_dev=y)
+        assert carver.features("feature").content == expected, len(X)
+
+
+def test_binary_carver_save_load_without_kept_feature(tmp_path: Path):
+    """A carver that dropped all its features is loaded back, and leaves its input as is"""
+    X = pd.DataFrame({"constant": [1.0] * 200})
+    y = pd.Series([0, 1] * 100)
+    carver = BinaryCarver(Features(numericals=["constant"]), min_freq=0.1)
+    carver.fit(X, y)
+    assert len(carver.features) == 0
+
+    carver.save(tmp_path / "carver.json")
+    loaded = BinaryCarver.load(tmp_path / "carver.json")
+
+    assert loaded.is_fitted and len(loaded.features) == 0
+    assert [feature.version for feature in loaded.dropped_features] == ["constant"]
+    pd.testing.assert_frame_equal(loaded.transform(X), X)
+    pd.testing.assert_frame_equal(loaded.transform(X), carver.transform(X))
+
+
+@mark.parametrize("dropna", [True, False])
+@mark.parametrize("kind", ["numericals", "categoricals"])
+@mark.parametrize("dtype", ["Float64", "Float32", "Int64"])
+def test_binary_carver_nullable_numbers_with_missing_values(dtype: str, kind: str, dropna: bool):
+    """Pandas' nullable numbers are carved like numpy's, missing values included"""
+    rng = np.random.default_rng(0)
+    values = pd.Series(rng.normal(size=2000))
+    y = (values + rng.normal(size=2000) > 0).astype(int)
+    values = (values * 3).round()
+    values[:300] = np.nan
+
+    def carve(X: pd.DataFrame) -> pd.DataFrame:
+        carver = BinaryCarver(Features(**{kind: ["x"]}), min_freq=0.1, config={"dropna": dropna})
+        return carver.fit(X, y).transform(X)
+
+    X = pd.DataFrame({"x": values.astype(dtype)})
+    given = X.copy()
+    pd.testing.assert_frame_equal(carve(X), carve(pd.DataFrame({"x": values})))
+    pd.testing.assert_frame_equal(X, given)

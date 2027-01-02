@@ -1,6 +1,8 @@
 """Module for ordinal combination evaluators."""
 
+import itertools
 from abc import ABC
+from collections.abc import Iterator
 
 import numpy as np
 import pandas as pd
@@ -10,14 +12,17 @@ from AutoCarver.combinations.ordinal.ordinal_target_rates import (
     TargetMeanLevel,
     TargetMeanRidit,
 )
+from AutoCarver.combinations.utils.bic import BicCombinationEvaluator
 from AutoCarver.combinations.utils.combination_evaluator import AggregatedSample, CombinationEvaluator
-from AutoCarver.combinations.utils.combinations import combination_formatter, group_crosstab
+from AutoCarver.combinations.utils.combinations import group_crosstab
 from AutoCarver.combinations.utils.dp import (
+    BestPartitions,
+    Partition,
     compact_empty_modalities,
     dp_inputs_from_xagg,
+    exclude_empty_segments,
+    raw_bounds,
     sort_key,
-    splits_to_combination,
-    top_k_partitions,
 )
 from AutoCarver.combinations.utils.target_rate import TargetRate
 from AutoCarver.features import GroupedList
@@ -34,7 +39,7 @@ class OrdinalCombinationEvaluator(CombinationEvaluator[pd.DataFrame], ABC):
     computed per combination; concrete subclasses pick which one ranks
     combinations via :attr:`sort_by`:
 
-    * :ref:`tau_c` — Kendall/Stuart's tau-c (**default**, rectangular-table
+    * :ref:`tau_c` — Kendall/Stuart's tau-c (rectangular-table
       correction; self-balances to a robust, meaningful number of modalities);
     * :ref:`tau_b` — Kendall's tau-b (matches :func:`scipy.stats.kendalltau`);
     * :ref:`somersd` — the original asymmetric Somers' D ``D(Y|X)`` (target given
@@ -109,10 +114,9 @@ class OrdinalCombinationEvaluator(CombinationEvaluator[pd.DataFrame], ABC):
         denominator); a progressively-grown top-K approximation for tau-b /
         Somers' D, whose denominators depend on the group sizes.
 
-        The NaN path (:meth:`_get_best_combination_with_nan`) is **not** overridden:
-        it runs after this method has applied the best non-NaN grouping, so it
-        enumerates over the already-small grouped label set and the inherited
-        enumerate-and-score path is cheap there.
+        The NaN path (:meth:`_get_best_combination_with_nan`) only needs a DP when
+        this search fails: otherwise it enumerates over the already-small grouped
+        label set, where the inherited enumerate-and-score path is cheap.
         """
         feature_labels = self.feature.labels
         if feature_labels is None:
@@ -128,7 +132,7 @@ class OrdinalCombinationEvaluator(CombinationEvaluator[pd.DataFrame], ABC):
         # combination (train or dev) is scored against it (no-op for TargetMeanLevel).
         # Must run before the historize/bail-out below: the inherited NaN path
         # (which may now run after a Gate-1 bail-out) needs the reference fitted.
-        self.target_rate.fit_reference(self.samples.train.xagg)  # type: ignore
+        self._fit_target_rate()
 
         self._historize_raw_combination()
 
@@ -141,7 +145,7 @@ class OrdinalCombinationEvaluator(CombinationEvaluator[pd.DataFrame], ABC):
 
         # Progressive top-K with ×4 growth (shared driver), mirroring binary/continuous.
         viable = self._search_escalating(
-            lambda top_k: _top_k_partitions_ordinal_dp(
+            lambda top_k: _ordinal_partitions(
                 M,
                 n_per_mod,
                 col_sums,
@@ -156,9 +160,23 @@ class OrdinalCombinationEvaluator(CombinationEvaluator[pd.DataFrame], ABC):
         self._apply_best_combination(viable)
         return viable
 
+    def _get_best_combination_with_nan(self, best_combination: dict | None) -> dict | None:
+        """Fans missing values out around the DP's best partitions when the non-NaN search failed."""
+        if best_combination is not None or not (self.dropna and self.feature.has_nan):
+            return super()._get_best_combination_with_nan(best_combination)
+        return self._search_nan_fanout_crosstab(
+            lambda labels, top_k: _ordinal_partitions(
+                *dp_inputs_from_xagg(self.samples.train.xagg, labels),  # type: ignore
+                max_n_mod=self.max_n_mod,
+                raw_index=labels,
+                sort_by=self.sort_by,
+                top_k=top_k,
+            )
+        )
+
 
 class KendallTauCCombinations(OrdinalCombinationEvaluator):
-    """Kendall's tau-c based combination evaluation toolkit (ordinal default).
+    """Kendall's tau-c based combination evaluation toolkit for an ordinal target.
 
     Stuart's tau-c applies a ``min(r, c)`` correction tailored to **rectangular**
     tables — exactly our shape (few feature groups × many target levels) — so its
@@ -194,6 +212,13 @@ class SomersDCombinations(OrdinalCombinationEvaluator):
     """
 
     sort_by = "somersd"
+
+
+class BicOrdinalCombinations(BicCombinationEvaluator, OrdinalCombinationEvaluator):
+    """BIC based combination evaluation toolkit for an ordinal target.
+
+    See :ref:`BicCombinations`. The order of the target levels is not used by the BIC itself.
+    """
 
 
 # ---------------------------------------------------------------------------
@@ -265,7 +290,7 @@ def _score_partition(
     return rank_associations_from_counts(cd, total_n, all_pairs - tied_on_feature, untied_on_target, m)
 
 
-def _top_k_partitions_ordinal_dp(
+def _ordinal_partitions(
     M: np.ndarray,
     n_per_mod: np.ndarray,
     col_sums: np.ndarray,
@@ -274,14 +299,11 @@ def _top_k_partitions_ordinal_dp(
     raw_index: list,
     sort_by: str,
     top_k: int,
-) -> list[dict]:
+) -> Iterator[Partition]:
     """Top-K consecutive partitions ranked by ``sort_by`` (tau_b / tau_c / somersd).
 
     ``M`` is the ``(n_mod, c)`` per-modality column-count matrix aligned to
-    ``raw_index``; ``col_sums`` is the target marginal (for ``T_Y``). Returns a
-    list of ``{combination, index_to_groupby, tau_b, tau_c, somersd}`` dicts
-    sorted by ``sort_by`` desc — same shape the streaming pipeline yields, so it
-    drops into the viability walk.
+    ``raw_index``; ``col_sums`` is the target marginal (for ``T_Y``).
     """
     total_n = float(n_per_mod.sum())
 
@@ -295,7 +317,7 @@ def _top_k_partitions_ordinal_dp(
     n_kept = len(keep)
     cap = min(max_n_mod, n_kept)
     if cap < 2 or total_n < 2:
-        return []
+        return
 
     all_pairs = total_n * (total_n - 1) / 2.0
     untied_on_target = all_pairs - float((col_sums * (col_sums - 1) / 2.0).sum())
@@ -303,9 +325,6 @@ def _top_k_partitions_ordinal_dp(
     total_between = concordant_minus_discordant(kept_M)
     seg = _segment_within_costs(kept_M)
     n_prefix = np.concatenate([[0.0], np.cumsum(kept_n_per_mod.astype(float))])
-
-    def seg_cost(i: int, j: int) -> float:
-        return float(seg[i, j])
 
     # C−D = total_between − Σ WithinSegment, so minimising Σ WithinSegment maximises the
     # *signed* numerator. The strongest association may be the most negative one (an
@@ -315,12 +334,15 @@ def _top_k_partitions_ordinal_dp(
     # rather than doubling the configured DP size. Each end still yields its own best
     # first, so the head of the merged ranking is unaffected by the split.
     half = max(1, top_k // 2)
-    dp_entries = top_k_partitions(n_mod=n_kept, cap=cap, seg_cost=seg_cost, top_k=half, maximize=False)
-    dp_entries += top_k_partitions(n_mod=n_kept, cap=cap, seg_cost=seg_cost, top_k=half, maximize=True)
+    dp_entries = []
+    for sign in (-1.0, 1.0):
+        search = BestPartitions(exclude_empty_segments(sign * seg), cap)
+        for k in range(2, cap + 1):
+            dp_entries += [(sign * cost, splits) for cost, splits, _ in itertools.islice(search.of_size(k), half)]
 
     entries: list[tuple[float, dict, tuple[int, ...]]] = []
     seen: set[tuple[int, ...]] = set()
-    for _, sum_seg, splits in dp_entries:
+    for sum_seg, splits in dp_entries:
         if splits in seen:
             continue
         seen.add(splits)
@@ -338,10 +360,10 @@ def _top_k_partitions_ordinal_dp(
         entries.append((sort_key(abs(value)) if value is not None else sort_key(value), metrics, splits))
 
     entries.sort(key=lambda e: e[0], reverse=True)
-    entries = entries[:top_k]
+    for _, metrics, splits in entries[:top_k]:
+        yield Partition(raw_index, raw_bounds(splits, keep, len(raw_index)), metrics)
 
-    out: list[dict] = []
-    for _, metrics, splits in entries:
-        combination = splits_to_combination(splits, raw_index, keep=keep)
-        out.append({"combination": combination, "index_to_groupby": combination_formatter(combination), **metrics})
-    return out
+
+def _top_k_partitions_ordinal_dp(M: np.ndarray, n_per_mod: np.ndarray, col_sums: np.ndarray, **kwargs) -> list[dict]:
+    """:func:`_ordinal_partitions` as a list of ``{combination, index_to_groupby, tau_b, tau_c, somersd}``."""
+    return [partition.to_dict() for partition in _ordinal_partitions(M, n_per_mod, col_sums, **kwargs)]

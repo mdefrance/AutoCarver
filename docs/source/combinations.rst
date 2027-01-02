@@ -8,17 +8,17 @@ Combinations
 from all possible combinations with up to :attr:`max_n_mod` modalities.
 
 A pre-built :class:`CombinationEvaluator` instance can be passed to any carver via the
-``combination_evaluator`` keyword. Each subclass defaults to a task-appropriate metric:
-:class:`TschuprowtCombinations` for :class:`BinaryCarver` / :class:`OneVsRestCarver`,
-:class:`TschuprowtMulticlassCombinations` for the joint :class:`MulticlassCarver`,
-:class:`KruskalCombinations` for :class:`ContinuousCarver`, and
-:class:`KendallTauCCombinations` for :class:`OrdinalCarver`.
+``combination_evaluator`` keyword. Every carver defaults to :ref:`BIC <BicCombinations>`:
+:class:`BicCombinations` for :class:`BinaryCarver` / :class:`OneVsRestCarver`,
+:class:`BicMulticlassCombinations` for the joint :class:`MulticlassCarver`,
+:class:`BicContinuousCombinations` for :class:`ContinuousCarver`, and
+:class:`BicOrdinalCombinations` for :class:`OrdinalCarver`.
 
 The animation below starts from the six ordered bins a
 :class:`QuantitativeDiscretizer` produces (its final state — see
 :ref:`QuantitativeDiscretizer`) and shows the core step: every consecutive
 grouping into ``max_n_mod`` groups is scored by its association with the binary
-target (Tschuprow's T) and the table fills best-first in growing ``top_k``
+target (here, Tschuprow's T) and the table fills best-first in growing ``top_k``
 batches (the :ref:`progressive top-K DP <DPTopK>` search). The highest-scoring
 grouping that passes the :ref:`viability filter <Viability>` is kept
 (gold row). Adjacent bins sharing a colour in a row are merged into one group.
@@ -271,7 +271,7 @@ scales combinatorially in :math:`n` and ``max_n_mod`` and reached :math:`\sim
 
 The initial top-K is configurable via the class attribute
 :attr:`CombinationEvaluator.dp_top_k_initial` (default ``2000``). The ×4
-escalation is opt-in via ``ProcessingConfig.dp_escalate`` (default ``False``):
+escalation is opt-in via ``config={"dp_escalate": True}`` (default ``False``):
 when off, the search stops at the initial top-K and warns on the first fail
 instead of growing ``top_k``.
 
@@ -294,6 +294,10 @@ rebuilt it from raw after the non-NaN DP. Variants are walked sorted desc,
 dedup'd by partition key across progressive iterations so combinations carried
 over from a smaller ``top_k`` are not re-tested.
 
+The :ref:`BIC evaluators <BicCombinations>` do not need this fan-out: their DP places the
+missing values itself, so the placements tried are not limited to the best partitions of the
+other modalities.
+
 
 What does **not** change
 ^^^^^^^^^^^^^^^^^^^^^^^^
@@ -312,13 +316,16 @@ The DP is a **search-strategy optimisation**, not a statistical change.
 
 .. admonition:: Limits — when the returned grouping is not the best overall
 
-    * **Escalation is off by default** (``ProcessingConfig(dp_escalate=False)``).
+    * **Escalation is off by default** (``"dp_escalate": False`` in the config).
       If no candidate in the first ``dp_top_k_initial`` (2000) is viable, the
       feature is dropped with a warning, even if a viable grouping exists further
-      down the ranking.
-    * **NaN is placed in a second stage.** With ``dropna=True`` the NaN placements
-      are searched on the already-grouped labels of the non-NaN winner, not over
-      every consecutive partition that includes NaN.
+      down the ranking. With BIC, the batch holds the best 2000 of each number of
+      modalities: the first viable one is returned, and a better one may exist among
+      those of another size left out of the batch.
+    * **NaN is placed in a second stage**, except with BIC, whose DP places it. With
+      ``dropna=True``, the other metrics do not search every consecutive partition that
+      includes NaN: they place it around the best non-NaN partitions, or on the
+      already-grouped labels of the non-NaN winner (multiclass and ordinal targets).
     * **Ordinal τ-b / Somers' D** re-score a top-K ranked by their numerator, so a
       better-scoring viable candidate outside that batch can be missed.
     * **Categorical features** are first ordered by target rate (or by
@@ -602,29 +609,34 @@ Two key observations:
 * Therefore, at fixed :math:`k`, :math:`\chi^2` is **additive over groups**:
   each group contributes :math:`(O - E)^2 / E` summed over its two cells,
   with :math:`E` derivable from :math:`(n_{0,g},\, n_{1,g})` and the constants
-  :math:`(C_0, C_1, N)`. The **Yates correction** (subtract :math:`0.5` from
-  :math:`|O - E|` iff the table is exactly :math:`2 \times 2`, matching scipy's
-  default) is applied **only when** :math:`k = 2`, which is again known at the
-  DP level.
+  :math:`(C_0, C_1, N)`. No Yates continuity correction is applied, not even at
+  :math:`k = 2`: :math:`\chi^2` only feeds the effect sizes :math:`V` and
+  :math:`T`, which are defined on the uncorrected statistic (see
+  :ref:`stats_bias_correction`).
 
 The DP is therefore run **once per** :math:`k \in [2,\, \text{max_n_mod}]`
-with the constants :math:`(C_0, C_1, N, \text{yates_flag})` fixed; per-:math:`k`
-top-K lists are merged and re-truncated:
+with the constants :math:`(C_0, C_1, N)` fixed; per-:math:`k` top-K lists are
+merged and re-truncated:
 
 .. math::
 
     \text{seg_cost}_k(i,\, j) =
     \chi^2\text{ contribution of }[i,\, j)\text{ under }
-    (C_0,\, C_1,\, N,\, \text{yates_flag} = (k = 2)).
+    (C_0,\, C_1,\, N).
 
-Cramér's :math:`V = \sqrt{\chi^2 / N_{obs}}` and Tschuprow's
-:math:`T = V / \sqrt[4]{k - 1}` are monotone transforms of :math:`\chi^2` at
-fixed :math:`k`, so sorting by either is equivalent to sorting by :math:`\chi^2`
-**within each** :math:`k` **slice**. The cross-:math:`k` merge re-applies the
-configured ``sort_by`` so the global top-K is correct under either metric.
-Statistical equivalence to :func:`scipy.stats.chi2_contingency` is **bit-exact**
-(parity tests pin the :math:`+\text{tol}` shift, the Yates handling, and the
-:math:`\text{round}(x / \text{tol}) \cdot \text{tol}` quantisation).
+Cramér's :math:`V` and Tschuprow's :math:`T` are the **bias-corrected**
+estimates of :ref:`stats_bias_correction`, computed by
+:func:`AutoCarver.stats.cramerv_tschuprowt`. At fixed :math:`k` both are
+monotone transforms of :math:`\chi^2`, so sorting by either is equivalent to
+sorting by :math:`\chi^2` **within each** :math:`k` **slice**, and the DP
+itself is untouched by the correction. The cross-:math:`k` merge re-applies the
+configured ``sort_by``, which is where the correction acts: a grouping with more
+groups only wins if it adds more association than chance would.
+Statistical equivalence to :func:`scipy.stats.chi2_contingency` with
+``correction=False`` is **bit-exact** (parity tests pin the
+:math:`+\text{tol}` shift and the
+:math:`\text{round}(x / \text{tol}) \cdot \text{tol}` quantisation), and every
+evaluator path converts :math:`\chi^2` through the same function.
 
 
 .. _CramervCombinations:
@@ -661,18 +673,16 @@ exactly as before,
 .. math::
 
     \chi^2 = N \left(\sum_{g, c} \frac{O_{g,c}^2}{R_g\, C_c} - 1\right),
-    \qquad
-    V = \sqrt{\frac{\chi^2}{N\,(\min(B, K) - 1)}},
-    \qquad
-    T = \sqrt{\frac{\chi^2}{N\,\sqrt{(B-1)(K-1)}}}.
+
+with :math:`V` and :math:`T` the bias-corrected estimates of
+:ref:`stats_bias_correction` on a :math:`(B, K)` table.
 
 The same two observations that make the binary DP possible still hold — at
 fixed :math:`k` groups, the column marginals and total depend only on
 :math:`k` (plus the constant ``tol`` shift), so :math:`\chi^2` is additive over
 groups and the DP in :ref:`DPChi2` carries over unchanged, generalised from a
-``(2,)`` to a ``(K,)`` per-segment observed vector. Yates' correction still
-applies only when the table is exactly :math:`2\times 2` (:math:`k=2` **and**
-:math:`K=2`). At :math:`K=2` both :math:`V` and :math:`T` — and the DP itself —
+``(2,)`` to a ``(K,)`` per-segment observed vector. No Yates correction is
+applied. At :math:`K=2` both :math:`V` and :math:`T` — and the DP itself —
 are numerically identical to the binary evaluator, pinned bit-for-bit by a
 parity test.
 
@@ -695,8 +705,8 @@ Cramér's V Multiclass Combinations
 
 .. _TschuprowtMulticlassCombinations:
 
-Tschuprow's T Multiclass Combinations (default)
-"""""""""""""""""""""""""""""""""""""""""""""""
+Tschuprow's T Multiclass Combinations
+"""""""""""""""""""""""""""""""""""""
 
 .. autoclass:: AutoCarver.combinations.TschuprowtMulticlassCombinations
     :members: save, load
@@ -743,7 +753,8 @@ is recovered at the end by applying the constant prefactor
 Kruskal's H Combinations
 ^^^^^^^^^^^^^^^^^^^^^^^^
 
-See :ref:`kruskal` for more details on the metric.
+See :ref:`kruskal` for more details on the metric. The viability tests compare target means with the
+target capped at its 1% and 99% train quantiles, as for :ref:`BIC <BicCombinations>`.
 
 .. autoclass:: AutoCarver.combinations.KruskalCombinations
     :members: save, load
@@ -758,7 +769,7 @@ For an **ordinal** target (integer-encoded ordered levels), a combination is
 scored by a **rank-association** statistic on the ordered contingency table
 :math:`(r \times c)` — :math:`r` feature groups (rows, target-rate order) ×
 :math:`c` ordinal target levels (cols, ascending). The three available
-statistics — :ref:`tau_c` (default), :ref:`tau_b` and :ref:`somersd` — are all
+statistics — :ref:`tau_c`, :ref:`tau_b` and :ref:`somersd` — are all
 built from the same concordant/discordant pair counts and are defined in
 :ref:`stats_rank_association`.
 
@@ -790,9 +801,10 @@ the best candidates without materialising every consecutive partition.
   top-K approximation otherwise (progressive doubling makes it exhaustive in the
   worst case, exactly as in the binary/continuous DPs).
 
-The :ref:`NaN fan-out <DPTopK>` is **not** re-implemented: it runs after this DP
-has applied the best non-NaN grouping, over the already-small grouped label set,
-so the inherited enumerate-and-score path is cheap there.
+The :ref:`NaN fan-out <DPTopK>` runs after this DP has applied the best non-NaN
+grouping, over the already-small grouped label set, so the inherited
+enumerate-and-score path is cheap there. When no non-NaN grouping is viable, the
+missing values are fanned out around the DP's best partitions instead.
 
 
 .. _KendallTauCCombinations:
@@ -823,4 +835,64 @@ Somers' D Combinations
 See :ref:`somersd` for more details on the metric.
 
 .. autoclass:: AutoCarver.combinations.SomersDCombinations
+    :members: save, load
+
+
+.. _BicCombinations:
+
+BIC (all tasks, default)
+------------------------
+
+Every carver uses a BIC-based evaluator by default, which ranks a grouping by what it
+gains over not using the feature at all:
+
+.. math::
+
+    \text{gain} = \underbrace{D_1 - D_k}_{\text{deviance removed}}
+    - \underbrace{\log(n)\, p\, (k - 1)}_{\text{cost of } k \text{ groups}}
+
+* For binary, multiclass and ordinal targets, :math:`D` is the deviance (minus twice the
+  log-likelihood) of the class frequencies of each group, and :math:`p` the number of classes
+  minus one. The order of ordinal levels is not used.
+* For continuous targets, :math:`D_1 - D_k = -n \log(1 - \eta^2)`, :math:`\eta^2` being the
+  share of the variance explained by the groups, and :math:`p = 1`. The target is capped at its
+  1% and 99% train quantiles (unless both are equal), so that a few extreme values do not
+  decide the groups. The viability tests on target means use the same limits on train, dev and
+  folds; the target means shown to the user use the raw values.
+
+The deviance removed grows with :math:`n` when the cost only grows with :math:`\log(n)`: more
+observations allow more modalities, up to ``max_n_mod``. Tschuprow's T, in comparison, charges the
+same price at any sample size. The deviance is additive over groups, so the
+:ref:`interval DP <DPTopK>` is exact, missing values included. The viability filter applies as for
+any other metric. The top-K partitions are kept for each number of modalities, not overall: with a
+large ``max_n_mod``, the best overall are nearly all large ones, which the viability tests often
+reject.
+
+.. code-block:: python
+
+    from AutoCarver import BinaryCarver
+    from AutoCarver.combinations import TschuprowtCombinations
+
+    # BIC by default
+    carver = BinaryCarver(features=features)
+
+    # or the metric you pass
+    carver = BinaryCarver(features=features, combination_evaluator=TschuprowtCombinations())
+
+.. warning::
+
+    With a rare class, BIC may keep modalities almost empty of it, whose rates do not hold on new
+    data. The number of observations matters here, not their share of the sample. If a single
+    feature is read on its own, check these modalities, or pass :class:`TschuprowtCombinations`.
+
+.. autoclass:: AutoCarver.combinations.BicCombinations
+    :members: save, load
+
+.. autoclass:: AutoCarver.combinations.BicMulticlassCombinations
+    :members: save, load
+
+.. autoclass:: AutoCarver.combinations.BicOrdinalCombinations
+    :members: save, load
+
+.. autoclass:: AutoCarver.combinations.BicContinuousCombinations
     :members: save, load

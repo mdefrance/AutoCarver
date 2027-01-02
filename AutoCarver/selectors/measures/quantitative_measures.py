@@ -1,12 +1,10 @@
 """Measures of association between a Quantitative feature and binary target."""
 
 import warnings
-from math import sqrt
 
 import numpy as np
 import pandas as pd
 from scipy.stats import kruskal, pearsonr, spearmanr
-from statsmodels.formula.api import ols
 
 from AutoCarver.selectors.measures._vectorized import kruskal_h, kruskal_h_reversed
 from AutoCarver.selectors.measures.base_measures import AbsoluteMeasure, BaseMeasure, OutlierMeasure
@@ -166,31 +164,19 @@ class RMeasure(BaseMeasure):
 
     @extend_docstring(BaseMeasure.compute_association)
     def compute_association(self, x: pd.Series, y: pd.Series) -> float:
-        # # reversing if requested
-        # if self.reversed:
-        #     x, y = y, x
-
-        # ckecking for nans
-        nans = x.isnull() | x.isna()
+        # rows with both a feature and a target
+        known = x.notna() & y.notna()
+        x_known, y_known = x[known], y[known]
 
         # checking values of y
-        if y[~nans].nunique() != 2:
+        if y_known.nunique() != 2:
             raise ValueError(f"[{self}] Provided y is not binary")
 
-        # a constant feature has no explained variance (centered_tss == 0): R is
-        # undefined, return NaN before fitting to avoid a divide-by-zero in statsmodels
-        if x[~nans].nunique() <= 1:
-            self.value = np.nan
-            return self.value
-
-        # grouping feature and target
-        ols_df = pd.DataFrame({"feature": x[~nans], "target": y[~nans]})
-
-        # fitting regression of feature by target
-        regression = ols("feature~C(target)", ols_df).fit()
-
-        # computing R statistic
-        self.value = sqrt(regression.rsquared) if regression.rsquared and regression.rsquared >= 0 else np.nan
+        # R is undefined for a constant feature
+        self.value = np.nan
+        if x_known.nunique() > 1:
+            r, _ = pearsonr(x_known.to_numpy(dtype=float), pd.factorize(y_known)[0])
+            self.value = abs(float(r))
 
         return self.value
 
@@ -328,7 +314,7 @@ class ZscoreOutlierMeasure(OutlierMeasure):
         self.value = outliers.mean()
 
         # keeping additional info
-        self.info.update({"min": x.min(), "max": x.max(), "mean": mean, "std": std})
+        self.info = {"min": float(x.min()), "max": float(x.max()), "mean": float(mean), "std": float(std)}
 
         return self.value
 
@@ -350,6 +336,6 @@ class IqrOutlierMeasure(OutlierMeasure):
         self.value = outliers.mean()
 
         # keeping additional info
-        self.info.update({"q1": q1, "median": x.median(), "q3": q3})
+        self.info = {"q1": float(q1), "median": float(x.median()), "q3": float(q3)}
 
         return self.value

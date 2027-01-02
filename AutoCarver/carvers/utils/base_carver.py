@@ -1,13 +1,9 @@
-"""Tool to build optimized buckets out of Quantitative and Qualitative features
-for any task.
-"""
-
 import json
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from functools import partial
 from multiprocessing import Pool
 from pathlib import Path
@@ -21,6 +17,10 @@ from tqdm.auto import tqdm
 
 from AutoCarver.carvers.utils.pretty_print import index_mapper, prettier_xagg
 from AutoCarver.combinations import (
+    BicCombinations,
+    BicContinuousCombinations,
+    BicMulticlassCombinations,
+    BicOrdinalCombinations,
     CombinationEvaluator,
     CramervCombinations,
     CramervMulticlassCombinations,
@@ -49,7 +49,7 @@ if _has_idisplay:
 
 # Maps a serialized combination_evaluator.sort_by back to its candidate evaluator
 # class(es) (used by load()). Binary and multiclass evaluators share the same
-# sort_by strings ("tschuprowt", "cramerv"), so a sort_by can map to more than
+# sort_by strings ("tschuprowt", "cramerv"; "bic" for all families), so a sort_by can map to more than
 # one class — disambiguated in load() by trying each candidate against the
 # carver being loaded (its __init__ guard rejects the wrong family).
 _EVALUATORS_BY_SORT_BY: dict[str, list[type[CombinationEvaluator]]] = {}
@@ -62,6 +62,10 @@ for _evaluator_cls in (
     SomersDCombinations,
     TschuprowtMulticlassCombinations,
     CramervMulticlassCombinations,
+    BicCombinations,
+    BicContinuousCombinations,
+    BicOrdinalCombinations,
+    BicMulticlassCombinations,
 ):
     _EVALUATORS_BY_SORT_BY.setdefault(_evaluator_cls.sort_by, []).append(_evaluator_cls)
 
@@ -101,6 +105,7 @@ def _carve_feature_worker(
     min_freq_alpha: float,
     rescue: bool,
     dp_escalate: bool,
+    signal_alpha: float | None,
 ) -> tuple[BaseFeature, bool]:
     """Picklable worker: scores best combination for a single feature.
 
@@ -123,6 +128,7 @@ def _carve_feature_worker(
         folds_xagg=folds_xagg,
         rescue=rescue,
         dp_escalate=dp_escalate,
+        signal_alpha=signal_alpha,
     )
     return feature, best is not None
 
@@ -202,12 +208,13 @@ class BaseCarver(BaseDiscretizer, ABC):
     is_y_multiclass = False
     is_y_ordinal = False
 
-    # carvers group nans and ordinal-encode by default; these override the
-    # BaseDiscretizer context defaults used to resolve the ``None`` toggles of
-    # ProcessingConfig (see ProcessingConfig docstring).
-    _default_dropna = True
-    _default_ordinal_encoding = True
-    _default_rescue_rare: bool = True
+    # carvers group nans, ordinal-encode and rescue rare features by default
+    _default_config: ProcessingConfig = {
+        **BaseDiscretizer._default_config,
+        "dropna": True,
+        "ordinal_encoding": True,
+        "rescue_rare": True,
+    }
 
     # subclasses declare their evaluator contract here; _resolve_evaluator enforces it.
     _default_evaluator: type[CombinationEvaluator] | None = None
@@ -226,7 +233,8 @@ class BaseCarver(BaseDiscretizer, ABC):
                 f"[{self.__name__}] {type(combination_evaluator).__name__} is not suited for "
                 f"{self._target_kind}. Choose from: {self._evaluator_choices}."
             )
-        return combination_evaluator
+        # the carver changes its evaluator: the one passed in is left as is, and can be reused
+        return deepcopy(combination_evaluator)
 
     @extend_docstring(BaseDiscretizer.__init__, exclude=["min_freq", "config"])
     def __init__(
@@ -243,7 +251,7 @@ class BaseCarver(BaseDiscretizer, ABC):
         ----------
         min_freq : float
             Minimum frequency per modality. Tested via a Wilson upper bound at
-            significance :attr:`ProcessingConfig.min_freq_alpha` (see
+            significance ``config["min_freq_alpha"]`` (see
             :ref:`MinFreqViability`).
 
             * Features need at least one modality with frequency significantly
@@ -279,7 +287,7 @@ class BaseCarver(BaseDiscretizer, ABC):
         combination_evaluator : CombinationEvaluator, optional
             Pre-built :class:`CombinationEvaluator` instance used to measure
             association. Subclasses default this to a task-appropriate instance
-            (e.g. :class:`TschuprowtCombinations` for binary, :class:`KruskalCombinations`
+            (e.g. :class:`BicCombinations` for binary, :class:`BicContinuousCombinations`
             for continuous). The carver forwards ``verbose`` onto the instance
             and passes ``max_n_mod`` / ``min_freq`` / ``dropna`` /
             ``min_freq_alpha`` directly to each
@@ -303,16 +311,13 @@ class BaseCarver(BaseDiscretizer, ABC):
         if max_n_mod < 2:
             raise ValueError(f"[{self.__name__}] max_n_mod must be >= 2, got {max_n_mod}.")
 
-        # carver-friendly defaults (dropna / ordinal_encoding True) are applied
-        # by BaseDiscretizer.__init__ when those toggles are left ``None``, so a
-        # partial config only changes the fields it sets explicitly.
         # the carver works on its own copy of the features: fitting never mutates the
         # user's object, so the carved state lives only on ``carver.features`` (same
         # as after ``load``).
         super().__init__(deepcopy(features), min_freq=min_freq, config=config)
 
         self.max_n_mod = max_n_mod
-        combination_evaluator.verbose = self.config.verbose
+        combination_evaluator.verbose = self.config["verbose"]
         self.combination_evaluator: CombinationEvaluator = combination_evaluator
 
         # features dropped by the carver because no robust combination was found.
@@ -334,7 +339,7 @@ class BaseCarver(BaseDiscretizer, ABC):
     @property
     def pretty_print(self) -> bool:
         """Returns the pretty_print attribute"""
-        return self.config.verbose and _has_idisplay
+        return self.config["verbose"] and _has_idisplay
 
     def to_json(self, light_mode: bool = False) -> dict:
         content = super().to_json(light_mode)
@@ -411,7 +416,7 @@ class BaseCarver(BaseDiscretizer, ABC):
             Target for ``X``. Without it only the frequency-based metrics
             (PSI, chi-square homogeneity test) are computed, by default ``None``.
         alpha : float, optional
-            Significance level, defaults to :attr:`ProcessingConfig.min_freq_alpha`.
+            Significance level, defaults to ``config["min_freq_alpha"]``.
 
         Returns
         -------
@@ -420,7 +425,7 @@ class BaseCarver(BaseDiscretizer, ABC):
         # imported here: AutoCarver.stability imports carver internals
         from AutoCarver.stability import evaluate_stability
 
-        return evaluate_stability(self, X, y, alpha=self.config.min_freq_alpha if alpha is None else alpha)
+        return evaluate_stability(self, X, y, alpha=self.config["min_freq_alpha"] if alpha is None else alpha)
 
     def _prepare_samples(self, samples: Samples) -> Samples:
         """Validates format and content of X and y."""
@@ -473,7 +478,8 @@ class BaseCarver(BaseDiscretizer, ABC):
         """Finds the combination of modalities of X that provides the best association with y.
         If provided, X_dev set should be large enough to have the same distribution as X.
 
-        Features for which no candidate combination survives the viability filter
+        Features with no significant association with ``y`` (see :ref:`SignalTest`), and
+        those for which no candidate combination survives the viability filter
         (Wilson ``min_freq`` on train + dev, distinct target rates, train/dev rank
         preservation) are dropped from ``self.features`` and retained on
         ``self.dropped_features``. With ``ProcessingConfig(n_jobs=k)`` and
@@ -535,7 +541,7 @@ class BaseCarver(BaseDiscretizer, ABC):
 
         # rescue needs a validation view; without one it is silently skipped downstream
         # (only worth a warning when the user asked for rescue, not for the carver default)
-        if self.config.rescue_rare and self._rescue_rare_is_explicit and X_dev is None and not cv:
+        if self.config["rescue_rare"] and self._rescue_rare_is_explicit and X_dev is None and not cv:
             warn(
                 f"[{self.__name__}] rescue_rare=True has no effect without X_dev or cv "
                 "(a validation view is required to test rescued combinations).",
@@ -557,7 +563,7 @@ class BaseCarver(BaseDiscretizer, ABC):
         all_features = self.features.versions
 
         # carving each feature (parallel across features when n_jobs > 1)
-        if self.config.n_jobs > 1 and len(all_features) > 1:
+        if self.config["n_jobs"] > 1 and len(all_features) > 1:
             self._carve_features_parallel(all_features, xaggs, xaggs_dev, xaggs_folds)
         else:
             # progress bar only in verbose mode: tqdm.auto renders a widget in notebooks, so
@@ -566,7 +572,7 @@ class BaseCarver(BaseDiscretizer, ABC):
                 all_features,
                 desc=f"[{self.__name__}] Carving",
                 unit="feature",
-                disable=not self.config.verbose,
+                disable=not self.config["verbose"],
             )
             for n, feature in enumerate(progress):
                 num_iter = f"{n + 1}/{len(all_features)}"  # logging iteration number
@@ -595,12 +601,12 @@ class BaseCarver(BaseDiscretizer, ABC):
         """
         feature_list = list(self.features)
         check_is_fitted(self)
-        if self.config.n_jobs <= 1 or len(feature_list) <= 1 or not _discretizable_in_chunks(self.features):
+        if self.config["n_jobs"] <= 1 or len(feature_list) <= 1 or not _discretizable_in_chunks(self.features):
             return super().transform(X, y)
 
-        n_chunks = min(self.config.n_jobs, len(feature_list))
+        n_chunks = min(self.config["n_jobs"], len(feature_list))
         chunks = [feature_list[i::n_chunks] for i in range(n_chunks)]
-        chunk_config = replace(self.config, n_jobs=1, copy=True)
+        chunk_config: ProcessingConfig = {**self.config, "n_jobs": 1, "copy": True}
         payloads = [(chunk, X[get_versions(chunk)], chunk_config) for chunk in chunks]
 
         with Pool(processes=n_chunks) as pool:
@@ -655,8 +661,8 @@ class BaseCarver(BaseDiscretizer, ABC):
         xagg_dev / fold slices (not the full dicts). Verbose per-feature logging
         is silenced; a single banner is printed when verbose is on.
         """
-        if self.config.verbose:
-            print(f"--- [{self.__name__}] Carving {len(all_features)} features on {self.config.n_jobs} workers")
+        if self.config["verbose"]:
+            print(f"--- [{self.__name__}] Carving {len(all_features)} features on {self.config['n_jobs']} workers")
 
         payloads = [
             (self.features(version), xaggs[version], xaggs_dev[version], self._folds_for_feature(xaggs_folds, version))
@@ -667,19 +673,20 @@ class BaseCarver(BaseDiscretizer, ABC):
             evaluator=self.combination_evaluator,
             max_n_mod=self.max_n_mod,
             min_freq=self.min_freq,
-            dropna=bool(self.config.dropna),
-            min_freq_alpha=self.config.min_freq_alpha,
-            rescue=bool(self.config.rescue_rare),
-            dp_escalate=self.config.dp_escalate,
+            dropna=bool(self.config["dropna"]),
+            min_freq_alpha=self.config["min_freq_alpha"],
+            rescue=bool(self.config["rescue_rare"]),
+            dp_escalate=self.config["dp_escalate"],
+            signal_alpha=self.config["signal_alpha"],
         )
 
-        with Pool(processes=self.config.n_jobs) as pool:
+        with Pool(processes=self.config["n_jobs"]) as pool:
             results = tqdm(
                 pool.imap_unordered(worker, payloads),
                 total=len(payloads),
                 desc=f"[{self.__name__}] Carving",
                 unit="feature",
-                disable=not self.config.verbose,
+                disable=not self.config["verbose"],
             )
             for updated_feature, viable in results:
                 if viable:
@@ -705,7 +712,7 @@ class BaseCarver(BaseDiscretizer, ABC):
         """Carves a feature into buckets that maximize association with the target"""
 
         # verbose if requested
-        if self.config.verbose:
+        if self.config["verbose"]:
             print(f"--- [{self.__name__}] Fit {feature} ({num_iter})")
 
         # getting xtabs on train/test
@@ -722,11 +729,12 @@ class BaseCarver(BaseDiscretizer, ABC):
             xagg_dev,
             max_n_mod=self.max_n_mod,
             min_freq=self.min_freq,
-            dropna=bool(self.config.dropna),
-            min_freq_alpha=self.config.min_freq_alpha,
+            dropna=bool(self.config["dropna"]),
+            min_freq_alpha=self.config["min_freq_alpha"],
             folds_xagg=self._folds_for_feature(xaggs_folds, feature.version),
-            rescue=bool(self.config.rescue_rare),
-            dp_escalate=self.config.dp_escalate,
+            rescue=bool(self.config["rescue_rare"]),
+            dp_escalate=self.config["dp_escalate"],
+            signal_alpha=self.config["signal_alpha"],
         )
 
         # printing carved distribution, for found, suitable combination
@@ -744,14 +752,6 @@ class BaseCarver(BaseDiscretizer, ABC):
             self.dropped_features.append(feature)
             self.features.remove(feature.version)
 
-    def _fit_rate_reference(self, xagg: pd.Series | pd.DataFrame) -> None:
-        """Hook: fit any per-feature target-rate state needed before the raw-distribution print.
-
-        No-op by default; :class:`~AutoCarver.carvers.ordinal_carver.OrdinalCarver` and
-        :class:`~AutoCarver.carvers.multiclass_carver.MulticlassCarver` override this to fit
-        their ridit reference / CA axis (see their overrides for why).
-        """
-
     def _print_xagg(
         self,
         feature: BaseFeature,
@@ -762,9 +762,10 @@ class BaseCarver(BaseDiscretizer, ABC):
     ) -> None:
         """Prints crosstabs' target rates and frequencies per modality, in raw or html format"""
         if message == "Raw distribution" and xagg is not None:
-            self._fit_rate_reference(xagg)
+            # the print below may need the reference (CA axis, ridits, class ratio) before the search fits it
+            self.combination_evaluator.target_rate.fit_reference(xagg)
 
-        if self.config.verbose:
+        if self.config["verbose"]:
             print(f" [{self.__name__}] {message}")
 
             formatted_xagg, formatted_xagg_dev = self._format_xagg(feature, xagg, xagg_dev)
@@ -867,9 +868,10 @@ class BaseCarver(BaseDiscretizer, ABC):
             verbose=config_data.get("verbose", False),
             n_jobs=config_data.get("n_jobs", 1),
             copy=config_data.get("copy", True),
-            rescue_rare=config_data.get("rescue_rare"),  # None → carver default
-            min_freq_alpha=config_data.get("min_freq_alpha", ProcessingConfig.min_freq_alpha),
+            rescue_rare=config_data.get("rescue_rare", True),
+            min_freq_alpha=config_data.get("min_freq_alpha", 0.05),
             dp_escalate=config_data.get("dp_escalate", False),
+            signal_alpha=config_data.get("signal_alpha", 0.05),
             y_level_scores=(
                 None if config_data.get("y_level_scores") is None else dict(map(tuple, config_data["y_level_scores"]))
             ),
@@ -1007,10 +1009,10 @@ def discretize(
 
     # always copying, to keep discretization from start to finish; workers run fully serial
     # (n_jobs=1) so they never spawn nested pools.
-    chunk_config = replace(config, dropna=False, copy=True, ordinal_encoding=False, n_jobs=1)
+    chunk_config: ProcessingConfig = {**config, "dropna": False, "copy": True, "ordinal_encoding": False, "n_jobs": 1}
 
     feature_list = list(features)
-    if config.n_jobs <= 1 or len(feature_list) <= 1 or not _discretizable_in_chunks(features):
+    if config["n_jobs"] <= 1 or len(feature_list) <= 1 or not _discretizable_in_chunks(features):
         # serial path (and fallback for feature sets that aren't independently chunkable)
         discretizer = Discretizer(features=features, min_freq=discretizer_min_freq, config=chunk_config)
         samples.train.X = discretizer.fit_transform(**samples.train)
@@ -1022,8 +1024,8 @@ def discretize(
     # (high-cardinality categoricals cost far more than numerics), so finer chunks let an idle worker
     # pick up the next task instead of stalling while one worker grinds a heavy chunk — measured ~9%
     # faster than one-chunk-per-worker. Total column pickling is unchanged (each column ships once).
-    n_workers = min(config.n_jobs, len(feature_list))
-    n_chunks = min(config.n_jobs * 4, len(feature_list))
+    n_workers = min(config["n_jobs"], len(feature_list))
+    n_chunks = min(config["n_jobs"] * 4, len(feature_list))
     chunks = [feature_list[i::n_chunks] for i in range(n_chunks)]
     has_dev = samples.dev.has_X
 
@@ -1043,7 +1045,7 @@ def discretize(
         results = list(pool.imap_unordered(_discretize_chunk_worker, payloads))
 
     # copy before merging so we never mutate the caller's frame in place — the serial path returns
-    # a fresh (discretizer-copied) frame regardless of ``config.copy``, so we match that here.
+    # a fresh (discretizer-copied) frame regardless of ``config["copy"]``, so we match that here.
     samples.train.X = samples.train.X.copy()
     if has_dev:
         samples.dev.X = samples.dev.X.copy()

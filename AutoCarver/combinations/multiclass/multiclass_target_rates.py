@@ -20,7 +20,7 @@ class MulticlassTargetRate(TargetRate[pd.DataFrame], ABC):
     :mod:`AutoCarver.stats.correspondence_analysis`): the owning
     :class:`~AutoCarver.combinations.multiclass.multiclass_combination_evaluators.MulticlassCombinationEvaluator`
     fits that axis once, from the feature's raw (un-grouped) train crosstab
-    (:meth:`fit_axis`), and every later call — a train candidate grouping, or a
+    (:meth:`fit_reference`), and every later call — a train candidate grouping, or a
     dev-sample grouping — projects onto that same fixed axis. That single
     scalar is what lets the existing min-freq / distinct-rates /
     train-dev-rank-order viability machinery (designed around one scalar rate)
@@ -34,12 +34,12 @@ class MulticlassTargetRate(TargetRate[pd.DataFrame], ABC):
 
     @property
     def axis(self) -> CAAxis:
-        """The fixed correspondence-analysis axis (raises until :meth:`fit_axis` runs)."""
+        """The fixed correspondence-analysis axis (raises until :meth:`fit_reference` runs)."""
         if self._axis is None:
-            raise RuntimeError(f"[{self.__name__}] CA axis is not fit; call fit_axis(raw_xagg) first")
+            raise RuntimeError(f"[{self.__name__}] CA axis is not fit; call fit_reference(raw_xagg) first")
         return self._axis
 
-    def fit_axis(self, raw_xagg: pd.DataFrame) -> None:
+    def fit_reference(self, raw_xagg: pd.DataFrame) -> None:
         """Fits (and fixes) the CA axis from the feature's raw train crosstab.
 
         Must be called once per feature, before any candidate grouping is

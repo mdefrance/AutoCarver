@@ -11,6 +11,15 @@ from AutoCarver.features.utils.grouped_list import GroupedList
 from AutoCarver.features.utils.serialization import json_deserialize_content, json_serialize_feature
 
 
+def make_fillable(column: pd.Series) -> pd.Series:
+    """Column whose nans can be filled with a str: pandas' nullable numbers only accept numbers, unlike numpy's"""
+    dtype = column.dtype
+    if isinstance(dtype, pd.api.extensions.ExtensionDtype) and pd.api.types.is_numeric_dtype(dtype):
+        if column.isna().any():
+            return column.astype(object)
+    return column
+
+
 class BaseFeature(ABC):
     """Base class for all features.
 
@@ -60,7 +69,7 @@ class BaseFeature(ABC):
 
         # statistics and history (populated by carver)
         self._statistics: dict[str, Any] | None = None
-        self._history: list[dict[str, Any]] = []
+        self._history = []
 
         # per-feature state the evaluator's target rate was fit on (ridit reference,
         # CA axis), snapshotted alongside statistics so AutoCarver.stability can
@@ -318,7 +327,24 @@ class BaseFeature(ABC):
 
     def historize(self, combination: dict[str, Any]) -> None:
         """Appends a single combination to history."""
-        self._history.append(combination)
+        self._pending_history.append([combination])
+
+    def historize_many(self, combinations: Iterable[dict[str, Any]]) -> None:
+        """Appends combinations to history, going through them only when the history is read."""
+        self._pending_history.append(combinations)
+
+    @property
+    def _history(self) -> list[dict[str, Any]]:
+        """Combinations historized so far."""
+        for combinations in self._pending_history:
+            self._written_history.extend(combinations)
+        self._pending_history = []
+        return self._written_history
+
+    @_history.setter
+    def _history(self, value: list[dict[str, Any]]) -> None:
+        self._written_history = value
+        self._pending_history: list[Iterable[dict[str, Any]]] = []
 
     # ------------------------------------------------------------------
     # abstract methods
@@ -479,12 +505,12 @@ class BaseFeature(ABC):
         if self.is_fitted:
             raise RuntimeError(f"[{self}] Already been fitted!")
 
-        if any(X[self.name].isna()):
+        if X[self.name].isna().any():
             self.has_nan = True
 
         self.is_fitted = True
 
-    def check_values(self, X: pd.DataFrame) -> None:
+    def check_values(self, X: pd.DataFrame | dict[str, pd.Series]) -> None:
         """Checks for unexpected values in DataFrame."""
 
         # features that already account for nans can't have "unexpected" ones — short-circuit before
@@ -495,7 +521,8 @@ class BaseFeature(ABC):
         # vectorized ``.any()`` (C-level, short-circuits) instead of the builtin ``any()`` which
         # iterates the 300k-element Series in python.
         column = X[self.version]
-        if column.isna().any() or (column == self.nan).any():
+        # numbers are never equal to the str placeholder
+        if column.isna().any() or (not pd.api.types.is_numeric_dtype(column) and (column == self.nan).any()):
             raise ValueError(f"[{self}] Unexpected NaNs.")
 
     def group(self, to_discard: list[str], to_keep: str, convert_labels: bool = True) -> None:

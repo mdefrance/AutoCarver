@@ -54,7 +54,7 @@ class QualitativeFeature(BaseFeature):
         # class-specific checking for unexpected values
         self.check_values(X)
 
-    def check_values(self, X: pd.DataFrame) -> None:
+    def check_values(self, X: pd.DataFrame | dict[str, pd.Series]) -> None:
         """checks for unexpected values from unique values in DataFrame"""
 
         # computing unique labels in dataframe
@@ -220,6 +220,9 @@ class QualitativeFeature(BaseFeature):
         # its raw_order position rather than scanning raw_order per group
         if raw_positions is None:
             raw_positions = _first_positions(self.raw_order)
+        # value on its own, by far the most common case with many distinct values
+        if len(content) == 1 and isinstance(content[0], str) and content[0] != self.nan and content[0] in raw_positions:
+            return content[0]
         ordered_content = sorted(
             {
                 value: None
@@ -227,12 +230,8 @@ class QualitativeFeature(BaseFeature):
                 if value in raw_positions
                 # removing nan
                 and value != self.nan
-                # removing floats
-                and not isinstance(value, np.floating)
-                and not isinstance(value, float)
-                # removing ints
-                and not isinstance(value, np.integer)
-                and not isinstance(value, int)
+                # removing floats and ints
+                and not isinstance(value, (float, int, np.floating, np.integer))
             },
             key=raw_positions.__getitem__,
         )
@@ -278,14 +277,11 @@ def nan_unique(x: pd.Series, sort: bool = False) -> list[str]:
 
     # unique values not sorted
     if sort:
-        uniques = pd.unique(x)
+        uniques = [value for value in pd.unique(x) if pd.notna(value)]
 
     # sorting unique values
     else:
-        uniques = list(x.value_counts(sort=True, ascending=False).index)
-
-    # filtering out nans
-    uniques = [value for value in uniques if pd.notna(value)]
+        uniques = list(x.value_counts(sort=True, ascending=False).index.dropna())
 
     return uniques
 

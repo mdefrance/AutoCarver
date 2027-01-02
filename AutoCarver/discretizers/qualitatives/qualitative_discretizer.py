@@ -1,8 +1,3 @@
-"""Tools to build simple buckets out of Quantitative and Qualitative features
-for a binary classification model.
-"""
-
-from dataclasses import replace
 from typing import Self
 
 import pandas as pd
@@ -10,9 +5,9 @@ import pandas as pd
 from AutoCarver.discretizers.qualitatives.categorical_discretizer import CategoricalDiscretizer
 from AutoCarver.discretizers.qualitatives.nested_discretizer import NestedDiscretizer, check_frequencies
 from AutoCarver.discretizers.qualitatives.ordinal_discretizer import OrdinalDiscretizer
-from AutoCarver.discretizers.utils.base_discretizer import BaseDiscretizer, ProcessingConfig, Sample
+from AutoCarver.discretizers.utils.base_discretizer import BaseDiscretizer, Sample
 from AutoCarver.discretizers.utils.type_discretizers import ensure_qualitative_dtypes
-from AutoCarver.features import Features, QualitativeFeature
+from AutoCarver.features import Features
 from AutoCarver.utils import extend_docstring
 
 
@@ -30,23 +25,6 @@ class QualitativeDiscretizer(BaseDiscretizer):
 
     __name__ = "QualitativeDiscretizer"
 
-    @extend_docstring(BaseDiscretizer.__init__, append=False, exclude=["features"])
-    def __init__(
-        self,
-        qualitatives: list[QualitativeFeature],
-        min_freq: float,
-        *,
-        config: ProcessingConfig | None = None,
-    ) -> None:
-        """
-        Parameters
-        ----------
-
-        qualitatives : list[QualitativeFeature]
-            Qualitative features to process
-        """
-        super().__init__(qualitatives, min_freq=min_freq, config=config)
-
     def _prepare_sample(self, sample: Sample) -> Sample:
         """Validates format and content of X and y. Converts non-string columns into strings."""
         sample.X = super()._prepare_X(sample.X)
@@ -60,7 +38,8 @@ class QualitativeDiscretizer(BaseDiscretizer):
                 sample.X,
                 self.min_freq,
                 self.__name__,
-                rescue_rare=bool(self.config.rescue_rare),
+                alpha=self.config["min_freq_alpha"],
+                rescue_rare=bool(self.config["rescue_rare"]),
             )
 
         # converting non-str columns
@@ -91,7 +70,7 @@ class QualitativeDiscretizer(BaseDiscretizer):
         # discretizing features based on each feature's values_order
         super().fit(**sample)
 
-        if self.config.verbose:  # verbose if requested
+        if self.config["verbose"]:  # verbose if requested
             print("------\n")
 
         return self
@@ -105,7 +84,7 @@ class QualitativeDiscretizer(BaseDiscretizer):
         if len(discretized_features) > 0:
             base_discretizer = BaseDiscretizer(
                 features=discretized_features,
-                config=replace(self.config, copy=True, dropna=False),
+                config={**self.config, "copy": True, "dropna": False},
             )
             X = base_discretizer.fit_transform(X, y)
 

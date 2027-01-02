@@ -6,12 +6,13 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from pytest import FixtureRequest, fixture, raises
+from pytest import FixtureRequest, fixture, mark, raises
 from sklearn.utils.validation import check_is_fitted
 
 from AutoCarver.carvers.multiclass_carver import MulticlassCarver
 from AutoCarver.carvers.utils.base_carver import Sample, Samples
 from AutoCarver.combinations import (
+    BicMulticlassCombinations,
     CombinationEvaluator,
     CramervMulticlassCombinations,
     KruskalCombinations,
@@ -19,6 +20,8 @@ from AutoCarver.combinations import (
 )
 from AutoCarver.discretizers import ProcessingConfig
 from AutoCarver.features import Features
+
+pytestmark = mark.usefixtures("without_signal_test")
 
 
 @fixture(params=[CramervMulticlassCombinations, TschuprowtMulticlassCombinations])
@@ -38,8 +41,8 @@ def test_multiclass_carver_initialization():
     assert carver.min_freq == 0.1
     assert carver.features.versions == features.versions
     assert carver.features is not features  # carver works on its own copy
-    assert carver.config.dropna is True
-    assert isinstance(carver.combination_evaluator, TschuprowtMulticlassCombinations)
+    assert carver.config["dropna"] is True
+    assert isinstance(carver.combination_evaluator, BicMulticlassCombinations)
     assert carver.max_n_mod == 5
 
     carver = MulticlassCarver(
@@ -397,3 +400,18 @@ def test_fit_is_fitted_after_fit():
     carver = MulticlassCarver(features=Features(categoricals=["signal", "noise"]), min_freq=0.1, max_n_mod=4)
     carver.fit(X, y)
     check_is_fitted(carver)
+
+
+def test_nested_feature(evaluator: CombinationEvaluator):
+    """Nested buckets are sorted for a multiclass target, which has no mean target rate."""
+    X, y = _multiclass_dataset(3)
+    rng = np.random.default_rng(0)
+    X["fine"] = X["signal"] + rng.choice(["_1", "_2"], size=len(X))
+    carver = MulticlassCarver(
+        features=Features(nested={"fine": ["signal"]}), min_freq=0.1, max_n_mod=4, combination_evaluator=evaluator
+    )
+    X_transformed = carver.fit_transform(X, y)
+
+    # parents carry the signal: both halves of a parent land in the same bucket
+    assert "fine" in carver.features
+    assert pd.crosstab(X["signal"], X_transformed["fine"]).gt(0).sum(axis=1).eq(1).all()

@@ -9,7 +9,7 @@ import pandas as pd
 
 from AutoCarver.carvers.binary_carver import get_crosstab
 from AutoCarver.carvers.utils.base_carver import BaseCarver, Samples, parallel_aggregate
-from AutoCarver.combinations import CombinationEvaluator, KendallTauCCombinations
+from AutoCarver.combinations import BicOrdinalCombinations, CombinationEvaluator
 from AutoCarver.combinations.ordinal.ordinal_target_rates import (
     OrdinalTargetRate,
     TargetMeanLevel,
@@ -28,11 +28,10 @@ class OrdinalCarver(BaseCarver):
     The target must be **integer-encoded** with ordered levels (e.g. ``1..K``,
     ``K > 2``); the level order is taken from the ascending integer values.
 
-    For ordinal targets, Kendall's :ref:`tau_c` is the default association
-    measure to sort combinations — it rewards groupings whose order matches the
-    target's while favouring robust, parsimonious cardinality. :ref:`tau_b` and
-    the original Somers' D (:ref:`somersd`) are also available via
-    ``combination_evaluator``.
+    For ordinal targets, :ref:`BIC <BicCombinations>` is the default association
+    measure to sort combinations. It does not use the order of the levels when ranking;
+    Kendall's :ref:`tau_c`, :ref:`tau_b` and the original Somers' D (:ref:`somersd`)
+    do, and are also available via ``combination_evaluator``.
 
     ``target_scale`` declares how the integer encoding of the levels should be
     read (it drives the modality pre-sort and the viability rate; the rank-based
@@ -52,10 +51,10 @@ class OrdinalCarver(BaseCarver):
 
     __name__ = "OrdinalCarver"
     is_y_ordinal = True
-    _default_evaluator = KendallTauCCombinations
+    _default_evaluator = BicOrdinalCombinations
     _evaluator_trait = "is_y_ordinal"
     _target_kind = "ordinal targets"
-    _evaluator_choices = "KendallTauCCombinations, KendallTauBCombinations, SomersDCombinations"
+    _evaluator_choices = "BicOrdinalCombinations, KendallTauCCombinations, KendallTauBCombinations, SomersDCombinations"
 
     @extend_docstring(BaseCarver.__init__, exclude=["combination_evaluator"])
     def __init__(
@@ -74,10 +73,11 @@ class OrdinalCarver(BaseCarver):
         combination_evaluator : CombinationEvaluator, optional
             Pre-built evaluator instance measuring association between
             :class:`Features` and an ordinal target. Defaults to
-            :class:`KendallTauCCombinations`.
+            :class:`BicOrdinalCombinations`.
 
-            Choose from: :class:`KendallTauCCombinations` (default),
-            :class:`KendallTauBCombinations`, :class:`SomersDCombinations`.
+            Choose from: :class:`BicOrdinalCombinations` (default),
+            :class:`KendallTauCCombinations`, :class:`KendallTauBCombinations`,
+            :class:`SomersDCombinations`.
 
         target_scale : "ridit", "level" or dict, optional
             How the integer encoding of the target levels is read, by default
@@ -128,7 +128,7 @@ class OrdinalCarver(BaseCarver):
         # of truth: pre-sort and viability can never disagree) before super() discretizes
         target_rate = self.combination_evaluator.target_rate
         if isinstance(target_rate, TargetMeanRidit):
-            self.config.y_level_scores = ridits_from_counts(samples.train.y.value_counts())
+            self.config["y_level_scores"] = ridits_from_counts(samples.train.y.value_counts())
         elif isinstance(target_rate, TargetMeanLevel) and target_rate.level_values is not None:
             uncovered = [level for level in y_values if level not in target_rate.level_values]
             if len(uncovered) > 0:
@@ -136,7 +136,7 @@ class OrdinalCarver(BaseCarver):
                     f"[{self.__name__}] observed y levels {uncovered} are missing from "
                     "target_scale; provide a value for every train level."
                 )
-            self.config.y_level_scores = dict(target_rate.level_values)
+            self.config["y_level_scores"] = dict(target_rate.level_values)
 
         return super()._prepare_samples(samples)
 
@@ -146,24 +146,7 @@ class OrdinalCarver(BaseCarver):
 
         Threaded across features when ``n_jobs > 1`` (pd.crosstab emits one column per ordinal
         level, sorted ascending — correct ordinal column order)."""
-        return parallel_aggregate(get_crosstab, self.features, X, y, self.config.n_jobs)
-
-    def _fit_rate_reference(self, xagg: pd.Series | pd.DataFrame) -> None:
-        """Fits the ridit reference from the raw train crosstab before the pre-combination
-        "Raw distribution" print (mirrors
-        :meth:`~AutoCarver.carvers.multiclass_carver.MulticlassCarver._fit_rate_reference`).
-
-        Without this, a verbose fit would call ``target_rate.compute`` (via
-        :meth:`BaseCarver._pretty_print`) before :meth:`get_best_combination`
-        has had a chance to fit the reference (see
-        :meth:`~AutoCarver.combinations.ordinal.ordinal_target_rates.TargetMeanRidit.fit_reference`).
-        This fit only serves the print: ``get_best_combination`` refits the
-        reference before scoring any candidate — from the same crosstab, minus
-        the NaN row when the feature has NaNs — so carving never depends on it.
-        """
-        target_rate = self.combination_evaluator.target_rate
-        if isinstance(target_rate, OrdinalTargetRate):
-            target_rate.fit_reference(xagg)  # type: ignore
+        return parallel_aggregate(get_crosstab, self.features, X, y, self.config["n_jobs"])
 
 
 def _target_rate_from_scale(target_scale: Literal["ridit", "level"] | dict, name: str) -> OrdinalTargetRate:

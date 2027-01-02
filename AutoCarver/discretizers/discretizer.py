@@ -8,8 +8,7 @@ import pandas as pd
 
 from AutoCarver.discretizers.qualitatives import QualitativeDiscretizer
 from AutoCarver.discretizers.quantitatives import QuantitativeDiscretizer
-from AutoCarver.discretizers.utils.base_discretizer import BaseDiscretizer, ProcessingConfig, Sample
-from AutoCarver.features import Features
+from AutoCarver.discretizers.utils.base_discretizer import BaseDiscretizer, Sample
 from AutoCarver.utils import extend_docstring
 
 
@@ -26,16 +25,6 @@ class Discretizer(BaseDiscretizer):
     """
 
     __name__ = "Discretizer"
-
-    @extend_docstring(BaseDiscretizer.__init__)
-    def __init__(
-        self,
-        features: Features,
-        min_freq: float,
-        *,
-        config: ProcessingConfig | None = None,
-    ) -> None:
-        super().__init__(features, min_freq=min_freq, config=config)
 
     @extend_docstring(BaseDiscretizer.fit)
     def fit(self, X: pd.DataFrame, y: pd.Series) -> Self:

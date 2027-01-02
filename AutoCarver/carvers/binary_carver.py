@@ -6,10 +6,10 @@ import numpy as np
 import pandas as pd
 
 from AutoCarver.carvers.utils.base_carver import BaseCarver, Samples, parallel_aggregate
-from AutoCarver.combinations import CombinationEvaluator, TschuprowtCombinations
-from AutoCarver.combinations.binary.binary_target_rates import BinaryTargetRate
+from AutoCarver.combinations import BicCombinations, CombinationEvaluator
 from AutoCarver.discretizers.utils.base_discretizer import ProcessingConfig
 from AutoCarver.features import BaseFeature, Features
+from AutoCarver.stats.contingency import crosstab
 from AutoCarver.utils import extend_docstring
 
 
@@ -26,10 +26,10 @@ class BinaryCarver(BaseCarver):
 
     __name__ = "BinaryCarver"
     is_y_binary = True
-    _default_evaluator = TschuprowtCombinations
+    _default_evaluator = BicCombinations
     _evaluator_trait = "is_y_binary"
     _target_kind = "binary targets"
-    _evaluator_choices = "TschuprowtCombinations, CramervCombinations"
+    _evaluator_choices = "BicCombinations, TschuprowtCombinations, CramervCombinations"
 
     @extend_docstring(BaseCarver.__init__, exclude=["combination_evaluator"])
     def __init__(
@@ -47,9 +47,10 @@ class BinaryCarver(BaseCarver):
         combination_evaluator : CombinationEvaluator, optional
             Pre-built evaluator instance measuring association between
             :class:`Features` and a binary target. Defaults to
-            :class:`TschuprowtCombinations`.
+            :class:`BicCombinations`.
 
             .. tip::
+                * Use :ref:`BicCombinations` to keep as many modalities as the sample size supports.
                 * Use :ref:`TschuprowtCombinations` for less, more robust, modalities.
                 * Use :ref:`CramervCombinations` for more, less robust, modalities.
         """
@@ -76,19 +77,7 @@ class BinaryCarver(BaseCarver):
     def _aggregator(self, X: pd.DataFrame, y: pd.Series) -> dict[str, pd.Series | pd.DataFrame | None]:
         """Computes crosstabs for specified features and ensures that the crosstab is ordered
         according to the known labels. Threaded across features when ``n_jobs > 1``."""
-        return parallel_aggregate(get_crosstab, self.features, X, y, self.config.n_jobs)
-
-    def _fit_rate_reference(self, xagg: pd.Series | pd.DataFrame) -> None:
-        """Fits the woe train class ratio from the raw train crosstab before the
-        pre-combination "Raw distribution" print (mirrors
-        :meth:`~AutoCarver.carvers.ordinal_carver.OrdinalCarver._fit_rate_reference`).
-
-        ``get_best_combination`` refits it from the same crosstab, so carving never
-        depends on this fit.
-        """
-        target_rate = self.combination_evaluator.target_rate
-        if isinstance(target_rate, BinaryTargetRate) and isinstance(xagg, pd.DataFrame):
-            target_rate.fit_reference(xagg)
+        return parallel_aggregate(get_crosstab, self.features, X, y, self.config["n_jobs"])
 
 
 def get_crosstab(X: pd.DataFrame, y: pd.Series, feature: BaseFeature) -> pd.DataFrame:
@@ -96,7 +85,7 @@ def get_crosstab(X: pd.DataFrame, y: pd.Series, feature: BaseFeature) -> pd.Data
     according to the known labels"""
 
     # computing crosstab between binary y and categorical X
-    xtab = pd.crosstab(X[feature.version], y)
+    xtab = crosstab(X[feature.version], y)
 
     # reindexing to ensure the right order
     return xtab.reindex(feature.labels, fill_value=0)

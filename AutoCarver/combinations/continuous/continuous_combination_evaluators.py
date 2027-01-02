@@ -1,7 +1,11 @@
 """Module for continuous combination evaluators."""
 
+import heapq
+import itertools
 import warnings
 from abc import ABC
+from collections.abc import Iterator
+from operator import itemgetter
 from typing import Any
 
 import numpy as np
@@ -9,13 +13,17 @@ import pandas as pd
 from scipy.stats import kruskal, rankdata, tiecorrect
 
 from AutoCarver.combinations.continuous.continuous_target_rates import ContinuousTargetRate, TargetMean, TargetMedian
+from AutoCarver.combinations.utils.batch_testing import GroupedSample
+from AutoCarver.combinations.utils.bic import BicCombinationEvaluator
 from AutoCarver.combinations.utils.combination_evaluator import AggregatedSample, CombinationEvaluator
 from AutoCarver.combinations.utils.combinations import combination_formatter
 from AutoCarver.combinations.utils.dp import (
+    BestPartitions,
+    Partition,
     build_group_assignment,
-    score_nan_variants,
-    splits_to_combination,
-    top_k_partitions,
+    exclude_empty_segments,
+    raw_bounds,
+    segment_differences,
 )
 from AutoCarver.combinations.utils.target_rate import TargetRate
 from AutoCarver.combinations.utils.testing import Keys, is_viable, test_viability
@@ -40,6 +48,9 @@ class ContinuousCombinationEvaluator(CombinationEvaluator[pd.Series], ABC):
     _train_modality_stats: dict[str, Any] | None = None
     _dev_modality_stats: dict[str, Any] | None = None
     _dev_modality_stats_id: int | None = None
+    # the target is capped before comparing target means between samples: one absurd
+    # value could otherwise reverse their order and reject every combination
+    _capped_share = 0.01
 
     def _init_target_rate(self, target_rate: TargetRate[pd.Series] | None) -> ContinuousTargetRate:
         """Initializes target rate."""
@@ -108,6 +119,50 @@ class ContinuousCombinationEvaluator(CombinationEvaluator[pd.Series], ABC):
         # text order, so order-sensitive viability tests are label-independent.
         return xagg.groupby(groupby, sort=False).sum()
 
+    def _target_level_counts(self) -> tuple[pd.DataFrame, pd.DataFrame | None]:
+        """Raw train and dev crosstabs, the target being cut at (at most) 100 train quantiles.
+
+        Repeated values, such as a mass at zero, keep a level of their own.
+        """
+        train = self.samples.train.xagg
+        quantiles = np.quantile(np.concatenate(train.tolist()).astype(float), np.linspace(0, 1, 101), method="lower")
+        edges = np.unique(quantiles)[:-1]
+
+        def count(xagg: pd.Series) -> pd.DataFrame:
+            values = [y if isinstance(y, list) else [] for y in xagg.reindex(train.index)]
+            levels = np.searchsorted(edges, np.concatenate([*values, []]), side="left")
+            rows = np.repeat(np.arange(len(values)), [len(y) for y in values])
+            shape = (len(values), len(edges) + 1)
+            counts = np.bincount(rows * shape[1] + levels, minlength=shape[0] * shape[1])
+            return pd.DataFrame(counts.reshape(shape), index=train.index)
+
+        return count(train), count(self.samples.dev.xagg) if self.samples.dev.has_xagg else None  # type: ignore
+
+    def _limits(self, y: np.ndarray) -> tuple[float, float]:
+        """1% and 99% quantiles of ``y``, or no limits when they are equal."""
+        if y.size:
+            low = np.quantile(y, self._capped_share, method="higher")
+            high = np.quantile(y, 1 - self._capped_share, method="lower")
+            if low < high:  # otherwise nearly constant target: capping would erase its only signal
+                return float(low), float(high)
+        return -np.inf, np.inf
+
+    def _cache_modality_stats(self) -> None:
+        """Per-modality ``(n, sum_y)`` of the train sample for the viability fast path, the
+        target being capped. The limits are kept to cap dev and folds the same way.
+        """
+        xagg = self.samples.train.xagg
+        limits = self._limits(np.concatenate([np.asarray(v, dtype=float) for v in xagg.values]))
+        self._train_modality_stats = {
+            "n_per_mod": np.fromiter((len(v) for v in xagg.values), dtype=float, count=len(xagg.index)),
+            "sum_y_per_mod": _modality_sum_y(xagg, limits),  # type: ignore
+            "mod_to_pos": {label: i for i, label in enumerate(xagg.index)},
+            "n_mod": len(xagg.index),
+            "limits": limits,
+        }
+        self._dev_modality_stats = None
+        self._dev_modality_stats_id = None
+
     def _get_dev_modality_stats(self) -> dict | None:
         """Lazily build per-modality ``(n, sum_y)`` for the dev sample,
         aligned to ``self._train_modality_stats['mod_to_pos']`` (zeros for
@@ -129,27 +184,44 @@ class ContinuousCombinationEvaluator(CombinationEvaluator[pd.Series], ABC):
         dev_xagg = self.samples.dev.xagg
         if self._dev_modality_stats is not None and self._dev_modality_stats_id == id(dev_xagg):
             return self._dev_modality_stats
+        self._dev_modality_stats = self._modality_stats_as_train(dev_xagg)  # type: ignore
+        self._dev_modality_stats_id = id(dev_xagg)
+        return self._dev_modality_stats
+
+    def _modality_stats_as_train(self, xagg: pd.Series) -> dict:
+        """Per-modality ``(n, sum_y)`` of a validation sample, in the order of the train modalities."""
+        train_stats = self._train_modality_stats
+        if train_stats is None:
+            raise RuntimeError(f"[{self.__name__}] train modality stats are not populated")
         mod_to_pos: dict = train_stats["mod_to_pos"]
         n_mod: int = train_stats["n_mod"]
 
         n = np.zeros(n_mod, dtype=float)
         sum_y = np.zeros(n_mod, dtype=float)
-        for mod, vals in dev_xagg.items():
-            pos = mod_to_pos.get(mod)
+        for modality, values in xagg.items():
+            pos = mod_to_pos.get(modality)
             if pos is None:
-                continue  # dev has a modality train doesn't — skip
-            arr = np.asarray(vals, dtype=float)
+                continue  # dev may have a modality train doesn't — skip
+            arr = np.asarray(values, dtype=float)
             n[pos] = arr.size
-            sum_y[pos] = float(arr.sum())
+            # limits read on train: nothing is learned on the sample used for validation
+            sum_y[pos] = float(arr.clip(*train_stats["limits"]).sum())
 
-        self._dev_modality_stats = {
-            "n_per_mod": n,
-            "sum_y_per_mod": sum_y,
-            "mod_to_pos": mod_to_pos,
-            "n_mod": n_mod,
-        }
-        self._dev_modality_stats_id = id(dev_xagg)
-        return self._dev_modality_stats
+        return {"n_per_mod": n, "sum_y_per_mod": sum_y, "mod_to_pos": mod_to_pos, "n_mod": n_mod}
+
+    def _grouped_sample(self, sample: AggregatedSample, rows: list, has_nan_row: bool) -> GroupedSample | None:
+        """Target means of the groups of ``sample``; a median cannot be computed from sums."""
+        stats = self._train_modality_stats
+        if type(self.target_rate) is not TargetMean or stats is None or list(stats["mod_to_pos"]) != rows:
+            return None
+        if sample is not self.samples.train:
+            stats = self._modality_stats_as_train(sample.xagg)  # type: ignore
+
+        def rates_and_counts(sums: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+            return sums[:, 1] / sums[:, 0], sums[:, 0]
+
+        table = np.column_stack([stats["n_per_mod"], stats["sum_y_per_mod"]])
+        return GroupedSample(table, has_nan_row, rates_and_counts)
 
     def _test_viability_train(self, combination: dict) -> dict:
         """Fast-path viability on train; falls back to legacy when the active
@@ -206,24 +278,14 @@ class ContinuousCombinationEvaluator(CombinationEvaluator[pd.Series], ABC):
         # Pre-rank y once for the whole feature.
         raw_xagg = self.samples.train.xagg
         R_per_mod, n_per_mod, N, tie_corr = _modality_rank_stats(raw_xagg)  # type: ignore
-        sum_y_per_mod = _modality_sum_y(raw_xagg)  # type: ignore
-        mod_to_pos: dict = {m: i for i, m in enumerate(raw_xagg.index)}
-        n_mod = len(mod_to_pos)
         raw_index = list(raw_xagg.index)
 
         # Cache for the viability fast path (_test_viability_train/_test_viability_dev).
-        self._train_modality_stats = {
-            "n_per_mod": n_per_mod.astype(float),
-            "sum_y_per_mod": sum_y_per_mod,
-            "mod_to_pos": mod_to_pos,
-            "n_mod": n_mod,
-        }
-        self._dev_modality_stats = None
-        self._dev_modality_stats_id = None
+        self._cache_modality_stats()
 
         # Progressive top-K with ×4 growth (shared driver). See docstring.
         viable = self._search_escalating(
-            lambda top_k: _top_k_partitions_kruskal_dp(
+            lambda top_k: _kruskal_partitions(
                 R_per_mod,
                 n_per_mod,
                 N,
@@ -292,68 +354,32 @@ class ContinuousCombinationEvaluator(CombinationEvaluator[pd.Series], ABC):
             # NaN/None scores and walks them anyway. Defer to it for parity.
             return super()._get_best_combination_with_nan(best_combination)
 
-        sum_y_per_mod = _modality_sum_y(raw_xagg)  # type: ignore
-        mod_to_pos: dict = {m: i for i, m in enumerate(raw_xagg.index)}
-        n_mod = len(mod_to_pos)
-
         # Refresh viability fast-path cache to the with-nan stats.
-        self._train_modality_stats = {
-            "n_per_mod": n_per_mod.astype(float),
-            "sum_y_per_mod": sum_y_per_mod,
-            "mod_to_pos": mod_to_pos,
-            "n_mod": n_mod,
-        }
-        self._dev_modality_stats = None
-        self._dev_modality_stats_id = None
+        self._cache_modality_stats()
 
-        # Non-nan subset, aligned to raw_labels order, for the base DP.
+        # rank sum and size of each modality, missing values last
+        position = {m: i for i, m in enumerate(raw_xagg.index)}
         non_nan_index = list(raw_labels)
-        R_non_nan = np.fromiter(
-            (R_per_mod[mod_to_pos[m]] for m in non_nan_index),
-            dtype=float,
-            count=len(non_nan_index),
-        )
-        n_non_nan = np.fromiter(
-            (n_per_mod[mod_to_pos[m]] for m in non_nan_index),
-            dtype=float,
-            count=len(non_nan_index),
-        )
-        N_non_nan = int(n_non_nan.sum())
+        rows = [position[m] for m in [*non_nan_index, nan_label]]
+        table = np.column_stack([R_per_mod, n_per_mod])[rows]
 
-        def _run_round(top_k: int) -> tuple[list[dict], int]:
-            base_partitions = _top_k_partitions_kruskal_dp(
-                R_non_nan,
-                n_non_nan,
-                N_non_nan,
+        def score_groups(tables: np.ndarray, tie_corr: float = tie_corr) -> list[dict]:
+            return [{"kruskal": h_from_rank_sums(groups[:, 0], groups[:, 1], N, tie_corr)} for groups in tables]
+
+        viable = self._search_nan_fanout(
+            lambda top_k: _kruskal_partitions(
+                table[:-1, 0],
+                table[:-1, 1],
+                int(table[:-1, 1].sum()),
                 tie_corr,
                 max_n_mod=self.max_n_mod,
                 raw_index=non_nan_index,
                 top_k=top_k,
-            )
-
-            def _scorer(index_to_groupby: dict) -> dict:
-                h = _kruskal_h_for_combination(
-                    R_per_mod=R_per_mod,
-                    n_per_mod=n_per_mod,
-                    N=N,
-                    tie_corr=tie_corr,
-                    mod_to_pos=mod_to_pos,
-                    n_mod=n_mod,
-                    index_to_groupby=index_to_groupby,
-                )
-                return {"kruskal": h}
-
-            scored = score_nan_variants(
-                base_partitions=base_partitions,
-                nan_label=nan_label,
-                raw_labels=non_nan_index,
-                max_n_mod=self.max_n_mod,
-                scorer=_scorer,
-                sort_by="kruskal",
-            )
-            return scored, len(base_partitions)
-
-        viable = self._search_escalating_nan(_run_round)
+            ),
+            non_nan_index,
+            score_groups,
+            table,
+        )
         self._rebuild_winner_xagg(viable)
 
         self._apply_best_combination(viable)
@@ -410,9 +436,40 @@ class KruskalCombinations(ContinuousCombinationEvaluator):
     closed-form Kruskal-Wallis H decomposition (rank once over pooled ``y``,
     prefix-sum per-modality rank stats). Statistically equivalent to
     :func:`scipy.stats.kruskal` — bit-exact agreement pinned by parity tests.
+
+    Ranks are not sensitive to extreme values, but target means are: the viability tests
+    compare them with the target capped at its 1% and 99% train quantiles, as
+    :class:`BicContinuousCombinations` does.
     """
 
     sort_by = "kruskal"
+
+
+class BicContinuousCombinations(BicCombinationEvaluator, ContinuousCombinationEvaluator):
+    """BIC based combination evaluation toolkit for a continuous target.
+
+    See :ref:`BicCombinations`. Compares means (squared error), when
+    :class:`KruskalCombinations` compares ranks. So that a few extreme values do not
+    decide the groups, the target is capped at its 1% and 99% train quantiles, for the
+    ranking and for the viability tests on target means (train, dev and folds). The target
+    means shown to the user use the raw values. Viability tests with :class:`TargetMedian`
+    use the raw values as well: extreme values do not move a median.
+    """
+
+    def _bounded(self, xagg: AggregatedSample | pd.Series | pd.DataFrame, labels: list) -> pd.Series:
+        """Caps the target at its 1% and 99% quantiles over ``labels``."""
+        wanted = set(labels)
+        values = {
+            label: np.asarray(v, dtype=float)
+            for label, v in zip(xagg.index, xagg.values, strict=True)
+            if label in wanted and isinstance(v, list)
+        }
+        limits = self._limits(np.concatenate([*values.values(), np.zeros(0)]))
+        return pd.Series({label: v.clip(*limits) for label, v in values.items()}, dtype=object)
+
+    def _cache_modality_stats(self) -> None:
+        # the BIC mixin comes first and does nothing for the other targets
+        ContinuousCombinationEvaluator._cache_modality_stats(self)
 
 
 # ---------------------------------------------------------------------------
@@ -420,15 +477,17 @@ class KruskalCombinations(ContinuousCombinationEvaluator):
 # ---------------------------------------------------------------------------
 
 
-def _modality_sum_y(raw_xagg: pd.Series) -> np.ndarray:
-    """Per-modality ``sum_y`` aligned with ``raw_xagg.index``.
+def _modality_sum_y(raw_xagg: pd.Series, limits: tuple[float, float] = (-np.inf, np.inf)) -> np.ndarray:
+    """Per-modality ``sum_y`` aligned with ``raw_xagg.index``, ``y`` being capped at ``limits``.
 
     Used by the viability fast path (Step 3.5) to compute group target means
     in closed form (``sum_y_g / n_g``) instead of applying ``np.mean`` to
     Python lists of y values per candidate.
     """
     return np.fromiter(
-        (float(np.asarray(v, dtype=float).sum()) for v in raw_xagg.values), dtype=float, count=len(raw_xagg)
+        (float(np.asarray(v, dtype=float).clip(*limits).sum()) for v in raw_xagg.values),
+        dtype=float,
+        count=len(raw_xagg),
     )
 
 
@@ -513,7 +572,7 @@ def _kruskal_h_for_combination(
     return h_from_rank_sums(R_g, n_g, N, tie_corr)
 
 
-def _top_k_partitions_kruskal_dp(  # noqa: C901
+def _kruskal_partitions(
     R_per_mod: np.ndarray | None,
     n_per_mod: np.ndarray,
     N: int,
@@ -522,73 +581,35 @@ def _top_k_partitions_kruskal_dp(  # noqa: C901
     max_n_mod: int,
     raw_index: list,
     top_k: int = 1000,
-) -> list[dict]:
-    """Top-K consecutive-segmentation partitions ranked by Kruskal-Wallis H.
+) -> Iterator[Partition]:
+    """Top-K consecutive partitions ranked by Kruskal-Wallis H, found as they are asked for.
 
-    Replaces enumerate-and-score with an interval-DP that exploits two facts:
-
-    1. ``consecutive_combinations`` only emits segmentations of ``raw_index``
-       (no out-of-order groupings) — a combination is fully determined by
-       integer split positions ``0 = s_0 < ... < s_k = n_mod``.
-    2. Kruskal-Wallis H is additively decomposable across groups:
-       ``ssbn = Σ_g R_g² / n_g`` where ``R_g`` and ``n_g`` are obtained in
-       O(1) from prefix sums.
-
-    Complexity: O(K · n_mod² · top_k · log top_k). At ``n_mod = 40,
-    max_n_mod = 7, top_k = 1000`` that's ~5.6 M ops — independent of the
-    combination count (about 3.9 M at the same n_mod / max_n_mod).
-
-    Returns a list of ``{combination, index_to_groupby, kruskal}`` dicts
-    sorted by ``kruskal`` desc — the shape the viability walk expects.
-
-    Edge cases (mirror :func:`_kruskal_h_for_combination`):
-    * ``R_per_mod is None`` or ``N < 2`` or ``tie_corr is None or == 0``:
-      returns ``[]`` (caller treats as "no scorable combinations").
-    * Empty-modality segments (``Σ n_per_mod[i:j] == 0``) are excluded
-      (they would otherwise produce ``nan`` H and lose to any non-empty
-      partition in the sort anyway).
+    H is additive across groups: ``ssbn = Σ_g R_g² / n_g``, where ``R_g`` and ``n_g`` come from
+    prefix sums. Segments without observations are excluded. Empty when no H can be computed
+    (``R_per_mod is None``, ``N < 2``, ``tie_corr`` is ``None`` or 0) or with a single modality.
     """
     if R_per_mod is None or N < 2 or tie_corr is None or tie_corr == 0:
-        return []
-
+        return
     n_mod = len(raw_index)
-    K = min(max_n_mod, n_mod)
-    if K < 2:
-        return []
+    cap = min(max_n_mod, n_mod)
+    if cap < 2:
+        return
 
-    R_prefix = np.concatenate([[0.0], np.cumsum(R_per_mod.astype(np.float64))])
-    n_prefix = np.concatenate([[0.0], np.cumsum(n_per_mod.astype(np.float64))])
+    segments = segment_differences(np.column_stack([R_per_mod, n_per_mod]).astype(float))
+    rank_sums, sizes = segments[..., 0], segments[..., 1]
+    with np.errstate(all="ignore"):
+        costs = np.where(sizes > 0, rank_sums * rank_sums / sizes, -np.inf)
+    search = BestPartitions(exclude_empty_segments(costs), cap)
 
-    def seg_cost(i: int, j: int) -> float:
-        nn = n_prefix[j] - n_prefix[i]
-        if nn <= 0:
-            return float("-inf")  # empty segment — exclude
-        r = R_prefix[j] - R_prefix[i]
-        return (r * r) / nn
+    ranked = heapq.merge(*(search.of_size(k) for k in range(2, cap + 1)), key=itemgetter(0), reverse=True)
+    coef, offset, keep = 12.0 / (N * (N + 1)), 3.0 * (N + 1), np.arange(n_mod)
+    for ssbn, splits, _ in itertools.islice(ranked, top_k):
+        h = (coef * ssbn - offset) / tie_corr
+        yield Partition(raw_index, raw_bounds(splits, keep, n_mod), {"kruskal": float(h)})
 
-    # Recurrence: dp[k][j] = best top_k of  dp[k-1][i] + seg_cost(i, j)  over i.
-    entries = top_k_partitions(
-        n_mod=n_mod, cap=K, seg_cost=seg_cost, top_k=top_k, maximize=True, skip_cost=float("-inf")
-    )
 
-    # Collect full-coverage partitions for each k ∈ [2, K], translate ssbn → H.
-    coef = 12.0 / (N * (N + 1))
-    offset = 3.0 * (N + 1)
-    final: list[tuple[float, tuple[int, ...]]] = []
-    for _, s, splits in entries:
-        h = (coef * s - offset) / tie_corr
-        final.append((h, splits))
-    final.sort(key=lambda x: x[0], reverse=True)
-    final = final[:top_k]
-
-    out: list[dict] = []
-    for h, splits in final:
-        combination = splits_to_combination(splits, raw_index)
-        out.append(
-            {
-                "combination": combination,
-                "index_to_groupby": combination_formatter(combination),
-                "kruskal": float(h),
-            }
-        )
-    return out
+def _top_k_partitions_kruskal_dp(
+    R_per_mod: np.ndarray | None, n_per_mod: np.ndarray, N: int, tie_corr: float | None, **kwargs
+) -> list[dict]:
+    """:func:`_kruskal_partitions` as a list of ``{combination, index_to_groupby, kruskal}``."""
+    return [partition.to_dict() for partition in _kruskal_partitions(R_per_mod, n_per_mod, N, tie_corr, **kwargs)]

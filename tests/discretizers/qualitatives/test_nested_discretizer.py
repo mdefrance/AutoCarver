@@ -53,7 +53,7 @@ def test_nested_discretizer_rolls_rare_modalities_to_parents() -> None:
     min_freq = 0.10
 
     features = Features(nested={"col_c": ["col_b", "col_a"]})
-    discretizer = NestedDiscretizer(nesteds=features.nested, min_freq=min_freq)
+    discretizer = NestedDiscretizer(features=features.nested, min_freq=min_freq)
     X_transformed = discretizer.fit_transform(X, y)
 
     feature = features("col_c")
@@ -88,7 +88,7 @@ def test_nested_discretizer_transform_maps_unseen_rows() -> None:
     """A fitted discretizer maps fresh raw rows to the learned buckets."""
     X, y = build_nested_df(seed=1)
     features = Features(nested={"col_c": ["col_b", "col_a"]})
-    discretizer = NestedDiscretizer(nesteds=features.nested, min_freq=0.10)
+    discretizer = NestedDiscretizer(features=features.nested, min_freq=0.10)
     discretizer.fit(X, y)
 
     # a fresh frame containing only the finest column (parents not needed at transform time)
@@ -108,7 +108,7 @@ def test_nested_discretizer_raises_on_unclean_nesting() -> None:
     X.loc[corrupt_index, "col_b"] = "A2"
 
     features = Features(nested={"col_c": ["col_b", "col_a"]})
-    discretizer = NestedDiscretizer(nesteds=features.nested, min_freq=0.10)
+    discretizer = NestedDiscretizer(features=features.nested, min_freq=0.10)
     with raises(ValueError):
         discretizer.fit(X, y)
 
@@ -117,7 +117,7 @@ def test_nested_discretizer_single_parent() -> None:
     """Works with a single parent level (col_c -> col_b only)."""
     X, y = build_nested_df(seed=3)
     features = Features(nested={"col_c": ["col_b"]})
-    discretizer = NestedDiscretizer(nesteds=features.nested, min_freq=0.10)
+    discretizer = NestedDiscretizer(features=features.nested, min_freq=0.10)
     X_transformed = discretizer.fit_transform(X, y)
 
     frequencies = X_transformed["col_c"].value_counts(normalize=True)
@@ -131,7 +131,7 @@ def test_nested_discretizer_within_qualitative_discretizer() -> None:
     X["plain"] = np.where(np.arange(len(X)) % 2 == 0, "p", "q")  # a frequent categorical
 
     features = Features(nested={"col_c": ["col_b", "col_a"]}, categoricals=["plain"])
-    discretizer = QualitativeDiscretizer(qualitatives=features.qualitatives, min_freq=0.10)
+    discretizer = QualitativeDiscretizer(features=features.qualitatives, min_freq=0.10)
     X_transformed = discretizer.fit_transform(X, y)
 
     # nested feature collapsed to a single robust column
@@ -157,7 +157,7 @@ def test_nested_discretizer_pools_terminal_rare_into_other() -> None:
     X, y = _build_two_level(counts, b_to_a, seed=0)
 
     features = Features(nested={"col_b": ["col_a"]})
-    discretizer = NestedDiscretizer(nesteds=features.nested, min_freq=0.10)
+    discretizer = NestedDiscretizer(features=features.nested, min_freq=0.10)
     X_transformed = discretizer.fit_transform(X, y)
     feature = features("col_b")
 
@@ -185,7 +185,7 @@ def test_nested_discretizer_unseen_modality_parent_aware() -> None:
     y = pd.Series(rng.integers(0, 2, len(col_c)))
 
     features = Features(nested={"col_c": ["col_b", "col_a"]})
-    discretizer = NestedDiscretizer(nesteds=features.nested, min_freq=0.10)
+    discretizer = NestedDiscretizer(features=features.nested, min_freq=0.10)
     discretizer.fit(X, y)
     feature = features("col_c")
     assert "A" in feature.values, "the rare A-branch should have rolled up into an 'A' bucket"

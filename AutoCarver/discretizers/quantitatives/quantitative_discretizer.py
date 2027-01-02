@@ -1,15 +1,10 @@
-"""Tools to build simple buckets out of Quantitative and Qualitative features
-for a binary classification model.
-"""
-
-from dataclasses import replace
 from typing import Self
 
 import pandas as pd
 
 from AutoCarver.discretizers.qualitatives import OrdinalDiscretizer
 from AutoCarver.discretizers.quantitatives.continuous_discretizer import ContinuousDiscretizer
-from AutoCarver.discretizers.utils.base_discretizer import BaseDiscretizer, ProcessingConfig, Sample
+from AutoCarver.discretizers.utils.base_discretizer import BaseDiscretizer, Sample
 from AutoCarver.discretizers.utils.type_discretizers import ensure_datetime_dtypes
 from AutoCarver.features import Features, QuantitativeFeature
 from AutoCarver.stats.frequency_ci import is_significantly_below
@@ -27,23 +22,6 @@ class QuantitativeDiscretizer(BaseDiscretizer):
     """
 
     __name__ = "QuantitativeDiscretizer"
-
-    @extend_docstring(BaseDiscretizer.__init__, append=False, exclude=["features"])
-    def __init__(
-        self,
-        quantitatives: list[QuantitativeFeature],
-        min_freq: float,
-        *,
-        config: ProcessingConfig | None = None,
-    ) -> None:
-        """
-        Parameters
-        ----------
-
-        quantitatives : list[QuantitativeFeature]
-            Quantitative features to process
-        """
-        super().__init__(quantitatives, min_freq=min_freq, config=config)
 
     def _prepare_sample(self, sample: Sample) -> Sample:
         """Validates format and content of X and y. Converts datetime columns to timedeltas."""
@@ -74,7 +52,7 @@ class QuantitativeDiscretizer(BaseDiscretizer):
         # discretizing features based on each feature's values_order
         super().fit(X, y)
 
-        if self.config.verbose:  # verbose if requested
+        if self.config["verbose"]:  # verbose if requested
             print("------\n")
 
         return self
@@ -84,9 +62,9 @@ class QuantitativeDiscretizer(BaseDiscretizer):
 
         # copy needs to be True so the next step can check for rare modalities on a stable copy
         continuous_discretizer = ContinuousDiscretizer(
-            quantitatives=self.features.quantitatives,
+            features=self.features.quantitatives,
             min_freq=self.min_freq,
-            config=replace(self.config, copy=True),
+            config={**self.config, "copy": True},
         )
 
         return continuous_discretizer.fit_transform(X, y)
@@ -95,7 +73,7 @@ class QuantitativeDiscretizer(BaseDiscretizer):
         """Fit the OrdinalDiscretizer on the continuous features with rare modalities."""
 
         # rare quantiles can exist because of overrepresented values (more frequent than min_freq)
-        has_rare = check_frequencies(X, self.features, self.min_freq, self.config.min_freq_alpha)
+        has_rare = check_frequencies(X, self.features, self.min_freq, self.config["min_freq_alpha"])
         self._fit_sub_discretizer(OrdinalDiscretizer, has_rare, X, y)
 
 

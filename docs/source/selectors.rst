@@ -6,7 +6,9 @@ Selectors
 **AutoCarver** implements **Selectors**, they provide the following, association-centric, Data Selection steps: 
 
    1. Measuring association with a target and ranking features accordingly.
-   2. Filtering out features too associated to a better ranked feature.
+   2. Filtering out features too associated to a better ranked feature. By default only
+      near-duplicates are dropped (``TschuprowtFilter(0.9)``, ``SpearmanFilter(0.95)``);
+      pass lower thresholds to filter more.
 
 It allows one to select features:
 
@@ -74,17 +76,18 @@ left unset falls back to the task-appropriate default for that type.
 .. code-block:: python
 
     from AutoCarver.selectors import (
-        ClassificationSelector, SelectionConfig,
+        ClassificationSelector,
         TschuprowtMeasure, KruskalEtaSquaredMeasure, CramervFilter, SpearmanFilter,
     )
 
-    config = SelectionConfig(
-        qualitative_measures=[TschuprowtMeasure(threshold=0.001)],
-        quantitative_measures=[KruskalEtaSquaredMeasure(threshold=0.01)],  # effect size in [0, 1]
-        qualitative_filters=[CramervFilter(threshold=0.7)],
-        quantitative_filters=[SpearmanFilter(threshold=0.9)],
-        verbose=True,  # prints how many features were kept, per type
-    )
+    # a SelectionConfig is a typed dictionary: leave out any key to keep its default
+    config = {
+        "qualitative_measures": [TschuprowtMeasure(threshold=0.001)],
+        "quantitative_measures": [KruskalEtaSquaredMeasure(threshold=0.01)],  # effect size in [0, 1]
+        "qualitative_filters": [CramervFilter(threshold=0.7)],
+        "quantitative_filters": [SpearmanFilter(threshold=0.9)],
+        "verbose": True,  # prints how many features were kept, per type
+    }
     selector = ClassificationSelector(features, n_best_features=50, config=config)
 
 .. autoclass:: AutoCarver.selectors.SelectionConfig
@@ -319,7 +322,7 @@ The correction for :math:`k` is useful in the reversed (regression) case, where 
 Coefficient of determination :math:`R`
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
  
-For a **binary** feature :math:`y` and a **quantitative** feature :math:`x` the following linear regression model is fitted using `statsmodels.formula.api.ols <https://www.statsmodels.org/dev/generated/statsmodels.formula.api.ols.html>`_:
+For a **binary** feature :math:`y` and a **quantitative** feature :math:`x` consider the following linear regression model:
 
 .. math::
 
@@ -331,7 +334,7 @@ where:
 
 The determination coefficient, often denoted as :math:`R^2`, is a statistical measure that quantifies the goodness of fit of a linear regression model.
 In this specific case, it is equal to the square of Pearson's :math:`r` correlation coefficient between :math:`x` and :math:`y`.
-It is computed with the following formula:
+AutoCarver computes :math:`R` as :math:`|r|`, with `scipy.stats.pearsonr <https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.pearsonr.html>`_, which gives the same value as:
 
 .. math::
 
@@ -428,7 +431,7 @@ Pearson's :math:`\chi^2` test statistic
 For a **qualititative** feature :math:`x`, the association with a **qualitative** target :math:`y` is computed based on the `pandas.crosstab <https://pandas.pydata.org/docs/reference/api/pandas.crosstab.html>`_.
 
 Pearson's :math:`\chi^2` test statistic is then computed using `scipy.stats.chi2_contingency <https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.chi2_contingency.html>`_ to perform association measuring.
-See :ref:`stats_chi2` for the definition. The selector builds the contingency table with :func:`pandas.crosstab` and reports the raw statistic.
+See :ref:`stats_chi2` for the definition. The selector builds the contingency table with :func:`pandas.crosstab` and reports the raw, uncorrected statistic (no Yates continuity correction, see :ref:`stats_bias_correction`).
 
 .. autoclass:: AutoCarver.selectors.measures.Chi2Measure
     :members: compute_association, validate, is_x_qualitative, is_y_qualitative, higher_is_better
@@ -443,7 +446,10 @@ Cramér's :math:`V`
 Based on Pearson's :math:`\chi^2`, Cramér's :math:`V` is computed. See :ref:`stats_cramerv_tschuprowt`
 for the definition — the selector uses the *unrounded* variant
 (:func:`AutoCarver.stats.cramerv_tschuprowt_unrounded`), with :math:`n` the
-non-missing pair count and no ``tol`` quantisation.
+non-missing pair count and no ``tol`` quantisation. The value is **bias-corrected**
+(Bergsma, 2013; see :ref:`stats_bias_correction`), which keeps features observed on
+very different numbers of rows comparable: without it, a sparsely observed feature
+with no signal can outrank a well-covered one with a real signal.
 
 .. autoclass:: AutoCarver.selectors.measures.CramervMeasure
     :members: compute_association, validate, is_x_qualitative, is_y_qualitative, higher_is_better
@@ -460,7 +466,10 @@ Tschuprow's :math:`T`
 Based on Pearson's :math:`\chi^2`, Tschuprow's :math:`T` is computed. See :ref:`stats_cramerv_tschuprowt`
 for the definition — the selector uses the *unrounded* variant
 (:func:`AutoCarver.stats.cramerv_tschuprowt_unrounded`), with :math:`n` the
-non-missing pair count and no ``tol`` quantisation.
+non-missing pair count and no ``tol`` quantisation. The value is **bias-corrected**
+(Bergsma, 2013; see :ref:`stats_bias_correction`), which keeps features observed on
+very different numbers of rows comparable: without it, a sparsely observed feature
+with no signal can outrank a well-covered one with a real signal.
 
 .. autoclass:: AutoCarver.selectors.measures.TschuprowtMeasure
     :members: compute_association, validate, is_x_qualitative, is_y_qualitative, higher_is_better
@@ -545,7 +554,7 @@ where:
 
 .. note::
 
-    * :class:`SpearmanFilter` is the default filter used for inter-:class:`QuantitativeFeature` association measure.
+    * ``SpearmanFilter(0.95)`` is the default filter used for inter-:class:`QuantitativeFeature` association measure: it drops near-duplicates only (an identical or rescaled copy of a better-ranked feature). The class default ``threshold=1.0`` drops nothing.
 
 
 
@@ -570,7 +579,10 @@ See :ref:`stats_chi2` for the definition.
 Based on Pearson's :math:`\chi^2`, Cramér's :math:`V` is computed. See :ref:`stats_cramerv_tschuprowt`
 for the definition — the selector uses the *unrounded* variant
 (:func:`AutoCarver.stats.cramerv_tschuprowt_unrounded`), with :math:`n` the
-non-missing pair count and no ``tol`` quantisation.
+non-missing pair count and no ``tol`` quantisation. The value is **bias-corrected**
+(Bergsma, 2013; see :ref:`stats_bias_correction`), which keeps features observed on
+very different numbers of rows comparable: without it, a sparsely observed feature
+with no signal can outrank a well-covered one with a real signal.
 
 .. autoclass:: AutoCarver.selectors.filters.CramervFilter
     :members: filter, is_x_qualitative, higher_is_better
@@ -586,7 +598,10 @@ Tschuprow's :math:`T`
 Based on Pearson's :math:`\chi^2`, Tschuprow's :math:`T` is computed. See :ref:`stats_cramerv_tschuprowt`
 for the definition — the selector uses the *unrounded* variant
 (:func:`AutoCarver.stats.cramerv_tschuprowt_unrounded`), with :math:`n` the
-non-missing pair count and no ``tol`` quantisation.
+non-missing pair count and no ``tol`` quantisation. The value is **bias-corrected**
+(Bergsma, 2013; see :ref:`stats_bias_correction`), which keeps features observed on
+very different numbers of rows comparable: without it, a sparsely observed feature
+with no signal can outrank a well-covered one with a real signal.
 
 .. autoclass:: AutoCarver.selectors.filters.TschuprowtFilter
     :members: filter, is_x_qualitative, higher_is_better
@@ -594,7 +609,7 @@ non-missing pair count and no ``tol`` quantisation.
 
 .. note::
 
-    * :class:`TschuprowtFilter` is the default filter used for inter-:class:`QualitativeFeature` association measure.
+    * ``TschuprowtFilter(0.9)`` is the default filter used for inter-:class:`QualitativeFeature` association measure: it drops near-duplicates only (an identical copy of a better-ranked feature, or the same feature at a coarser binning). The class default ``threshold=1.0`` drops nothing.
 
 .. _DefaultChecks:
 

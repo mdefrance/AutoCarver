@@ -1,0 +1,2056 @@
+{
+ "commit": "978c5c0",
+ "uncommitted": false,
+ "python": "3.12.13",
+ "packages": {
+  "numpy": "2.4.6",
+  "pandas": "3.0.6",
+  "scipy": "1.17.1",
+  "scikit-learn": "1.8.0",
+  "optbinning": "1.1.0",
+  "ortools": "9.15.6755"
+ },
+ "machine": "Intel64 Family 6 Model 158 Stepping 10, GenuineIntel, 12 logical cores, Windows-11-10.0.26300-SP0",
+ "threads": 1,
+ "jobs": 1,
+ "repeats": 3,
+ "started": "2026-12-29 19:54",
+ "times": [
+  {
+   "case": "magic-1000",
+   "dataset": "magic",
+   "target": "binary",
+   "rows": 1000,
+   "tool": "autocarver_dev",
+   "columns": 10,
+   "fit": [
+    50.23937920003664,
+    50.45869649993256
+   ],
+   "transform": [
+    0.006613700068555772,
+    0.006763300043530762
+   ]
+  },
+  {
+   "case": "magic-1000",
+   "dataset": "magic",
+   "target": "binary",
+   "rows": 1000,
+   "tool": "optbinning",
+   "columns": 10,
+   "fit": [
+    0.9128818999743089,
+    0.9028046999592334,
+    0.8984194999793544
+   ],
+   "transform": [
+    0.001625700038857758,
+    0.0015574999852105975,
+    0.0018060000147670507
+   ]
+  },
+  {
+   "case": "mozilla4-1000",
+   "dataset": "mozilla4",
+   "target": "binary",
+   "rows": 1000,
+   "tool": "autocarver_dev",
+   "columns": 4,
+   "fit": [
+    12.768501700018533,
+    12.895504600019194,
+    13.197572099976242
+   ],
+   "transform": [
+    0.003161500091664493,
+    0.0034042000770568848,
+    0.0032279000151902437
+   ]
+  },
+  {
+   "case": "mozilla4-1000",
+   "dataset": "mozilla4",
+   "target": "binary",
+   "rows": 1000,
+   "tool": "optbinning",
+   "columns": 4,
+   "fit": [
+    0.20173410000279546,
+    0.20429909997619689,
+    0.20517520001158118
+   ],
+   "transform": [
+    0.0006979999598115683,
+    0.0007136000785976648,
+    0.0006884000031277537
+   ]
+  },
+  {
+   "case": "miniboone-1000",
+   "dataset": "miniboone",
+   "target": "binary",
+   "rows": 1000,
+   "tool": "autocarver_dev",
+   "columns": 10,
+   "fit": [
+    71.20028440002352,
+    70.12220330000855
+   ],
+   "transform": [
+    0.008469099993817508,
+    0.006432800088077784
+   ]
+  },
+  {
+   "case": "miniboone-1000",
+   "dataset": "miniboone",
+   "target": "binary",
+   "rows": 1000,
+   "tool": "optbinning",
+   "columns": 10,
+   "fit": [
+    0.7777603000868112,
+    0.7646275999723002,
+    0.7631262000650167
+   ],
+   "transform": [
+    0.0015303000109270215,
+    0.0014951999764889479,
+    0.001603499986231327
+   ]
+  },
+  {
+   "case": "porto_seguro-1000",
+   "dataset": "porto_seguro",
+   "target": "binary",
+   "rows": 1000,
+   "tool": "autocarver_dev",
+   "columns": 10,
+   "fit": [
+    0.2682009000563994,
+    0.2688087000278756,
+    0.2719527999870479
+   ],
+   "transform": [
+    0.00021660001948475838,
+    0.00022029993124306202,
+    0.00021730002481490374
+   ]
+  },
+  {
+   "case": "porto_seguro-1000",
+   "dataset": "porto_seguro",
+   "target": "binary",
+   "rows": 1000,
+   "tool": "optbinning",
+   "columns": 10,
+   "fit": [
+    0.13259280007332563,
+    0.13527990004513413,
+    0.13562720001209527
+   ],
+   "transform": [
+    0.0024203999200835824,
+    0.0024049999192357063,
+    0.002427699975669384
+   ]
+  },
+  {
+   "case": "compas-1000",
+   "dataset": "compas",
+   "target": "binary",
+   "rows": 1000,
+   "tool": "autocarver_dev",
+   "columns": 11,
+   "fit": [
+    1.0011011000024155,
+    0.974098699982278,
+    0.9274669999722391
+   ],
+   "transform": [
+    0.01233139995019883,
+    0.012610299978405237,
+    0.012070600059814751
+   ]
+  },
+  {
+   "case": "compas-1000",
+   "dataset": "compas",
+   "target": "binary",
+   "rows": 1000,
+   "tool": "optbinning",
+   "columns": 11,
+   "fit": [
+    0.17849269998259842,
+    0.17668300005607307,
+    0.17863829992711544
+   ],
+   "transform": [
+    0.0028605000115931034,
+    0.002745599951595068,
+    0.0030007000314071774
+   ]
+  },
+  {
+   "case": "click_prediction-1000",
+   "dataset": "click_prediction",
+   "target": "binary",
+   "rows": 1000,
+   "tool": "autocarver_dev",
+   "columns": 9,
+   "fit": [
+    0.3628875999711454,
+    0.4058899999363348,
+    0.3500761999748647
+   ],
+   "transform": [
+    0.009899500058963895,
+    0.009674200089648366,
+    0.0104203000664711
+   ]
+  },
+  {
+   "case": "click_prediction-1000",
+   "dataset": "click_prediction",
+   "target": "binary",
+   "rows": 1000,
+   "tool": "optbinning",
+   "columns": 5,
+   "fit": [
+    0.0549214999191463,
+    0.054068900062702596,
+    0.054414200014434755
+   ],
+   "transform": [
+    0.00278550002258271,
+    0.002806199947372079,
+    0.002973900060169399
+   ]
+  },
+  {
+   "case": "sulfur-1000",
+   "dataset": "sulfur",
+   "target": "continuous",
+   "rows": 1000,
+   "tool": "autocarver_dev",
+   "columns": 5,
+   "fit": [
+    27.29200880008284,
+    27.410433499957435
+   ],
+   "transform": [
+    0.003208099980838597,
+    0.0034625999396666884
+   ]
+  },
+  {
+   "case": "sulfur-1000",
+   "dataset": "sulfur",
+   "target": "continuous",
+   "rows": 1000,
+   "tool": "optbinning",
+   "columns": 5,
+   "fit": [
+    0.32600090000778437,
+    0.32444769993890077,
+    0.325441199936904
+   ],
+   "transform": [
+    0.0008625000482425094,
+    0.0009126999648287892,
+    0.0008418000070378184
+   ]
+  },
+  {
+   "case": "year-1000",
+   "dataset": "year",
+   "target": "continuous",
+   "rows": 1000,
+   "tool": "autocarver_dev",
+   "columns": 10,
+   "fit": [
+    11.574845400056802,
+    11.563717899960466,
+    11.579262599931099
+   ],
+   "transform": [
+    0.001892399974167347,
+    0.0019041000632569194,
+    0.001863500103354454
+   ]
+  },
+  {
+   "case": "year-1000",
+   "dataset": "year",
+   "target": "continuous",
+   "rows": 1000,
+   "tool": "optbinning",
+   "columns": 10,
+   "fit": [
+    0.9979507999960333,
+    0.9934240999864414,
+    0.9937456999905407
+   ],
+   "transform": [
+    0.0016154999611899257,
+    0.0014825999969616532,
+    0.0015125001082196832
+   ]
+  },
+  {
+   "case": "yolanda-1000",
+   "dataset": "yolanda",
+   "target": "continuous",
+   "rows": 1000,
+   "tool": "autocarver_dev",
+   "columns": 10,
+   "fit": [
+    27.790404499974102,
+    27.24369390006177
+   ],
+   "transform": [
+    0.005368500016629696,
+    0.0039036000380292535
+   ]
+  },
+  {
+   "case": "yolanda-1000",
+   "dataset": "yolanda",
+   "target": "continuous",
+   "rows": 1000,
+   "tool": "optbinning",
+   "columns": 10,
+   "fit": [
+    1.001916000037454,
+    0.9891073999460787,
+    0.9803324999520555
+   ],
+   "transform": [
+    0.0015370999462902546,
+    0.0015072999522089958,
+    0.0014640000881627202
+   ]
+  },
+  {
+   "case": "colleges-1000",
+   "dataset": "colleges",
+   "target": "continuous",
+   "rows": 1000,
+   "tool": "autocarver_dev",
+   "columns": 11,
+   "fit": [
+    14.89886379998643,
+    14.614734999951907,
+    14.8633898999542
+   ],
+   "transform": [
+    0.013796600047498941,
+    0.013716100016608834,
+    0.013776700012385845
+   ]
+  },
+  {
+   "case": "colleges-1000",
+   "dataset": "colleges",
+   "target": "continuous",
+   "rows": 1000,
+   "tool": "optbinning",
+   "columns": 10,
+   "fit": [
+    0.4763475999934599,
+    0.4662167999194935,
+    0.46798789990134537
+   ],
+   "transform": [
+    0.002355300006456673,
+    0.002342000021599233,
+    0.0022942000068724155
+   ]
+  },
+  {
+   "case": "black_friday-1000",
+   "dataset": "black_friday",
+   "target": "continuous",
+   "rows": 1000,
+   "tool": "autocarver_dev",
+   "columns": 9,
+   "fit": [
+    0.23437690001446754,
+    0.22698120004497468,
+    0.23253649997059256
+   ],
+   "transform": [
+    0.005957999965175986,
+    0.005798500031232834,
+    0.005977399996481836
+   ]
+  },
+  {
+   "case": "black_friday-1000",
+   "dataset": "black_friday",
+   "target": "continuous",
+   "rows": 1000,
+   "tool": "optbinning",
+   "columns": 9,
+   "fit": [
+    0.14431949995923787,
+    0.1464706000406295,
+    0.14596270001493394
+   ],
+   "transform": [
+    0.0036271000280976295,
+    0.0034750000340864062,
+    0.0035537000512704253
+   ]
+  },
+  {
+   "case": "bike_sharing-1000",
+   "dataset": "bike_sharing",
+   "target": "continuous",
+   "rows": 1000,
+   "tool": "autocarver_dev",
+   "columns": 11,
+   "fit": [
+    2.4411423999117687,
+    2.3878544000908732,
+    2.4101970999035984
+   ],
+   "transform": [
+    0.010603300062939525,
+    0.009818699909374118,
+    0.01007499999832362
+   ]
+  },
+  {
+   "case": "bike_sharing-1000",
+   "dataset": "bike_sharing",
+   "target": "continuous",
+   "rows": 1000,
+   "tool": "optbinning",
+   "columns": 11,
+   "fit": [
+    0.40444279997609556,
+    0.4136984999058768,
+    0.4108225000090897
+   ],
+   "transform": [
+    0.0025863000191748142,
+    0.002364400075748563,
+    0.002492200001142919
+   ]
+  },
+  {
+   "case": "magic-5000",
+   "dataset": "magic",
+   "target": "binary",
+   "rows": 5000,
+   "tool": "autocarver_dev",
+   "columns": 10,
+   "fit": [
+    56.64064939995296,
+    56.54110410006251
+   ],
+   "transform": [
+    0.017218400025740266,
+    0.01754969998728484
+   ]
+  },
+  {
+   "case": "magic-5000",
+   "dataset": "magic",
+   "target": "binary",
+   "rows": 5000,
+   "tool": "optbinning",
+   "columns": 10,
+   "fit": [
+    0.6914048000471666,
+    0.6957673000870273,
+    0.6892367999535054
+   ],
+   "transform": [
+    0.002342300023883581,
+    0.0022500999039039016,
+    0.0022123000817373395
+   ]
+  },
+  {
+   "case": "mozilla4-5000",
+   "dataset": "mozilla4",
+   "target": "binary",
+   "rows": 5000,
+   "tool": "autocarver_dev",
+   "columns": 4,
+   "fit": [
+    12.612509400001727,
+    12.825459700077772,
+    12.553124099969864
+   ],
+   "transform": [
+    0.007310000015422702,
+    0.007392799947410822,
+    0.007860600017011166
+   ]
+  },
+  {
+   "case": "mozilla4-5000",
+   "dataset": "mozilla4",
+   "target": "binary",
+   "rows": 5000,
+   "tool": "optbinning",
+   "columns": 4,
+   "fit": [
+    0.2223248000955209,
+    0.22420059994328767,
+    0.22556940000504255
+   ],
+   "transform": [
+    0.0010634999489411712,
+    0.0009429000783711672,
+    0.0009703000541776419
+   ]
+  },
+  {
+   "case": "miniboone-5000",
+   "dataset": "miniboone",
+   "target": "binary",
+   "rows": 5000,
+   "tool": "autocarver_dev",
+   "columns": 10,
+   "fit": [
+    51.940549599938095,
+    51.99045689997729
+   ],
+   "transform": [
+    0.01850670005660504,
+    0.017951900023035705
+   ]
+  },
+  {
+   "case": "miniboone-5000",
+   "dataset": "miniboone",
+   "target": "binary",
+   "rows": 5000,
+   "tool": "optbinning",
+   "columns": 10,
+   "fit": [
+    0.8237497999798506,
+    0.8273939999053255,
+    0.8237284000497311
+   ],
+   "transform": [
+    0.0024105000775307417,
+    0.0023345000809058547,
+    0.0022086999379098415
+   ]
+  },
+  {
+   "case": "porto_seguro-5000",
+   "dataset": "porto_seguro",
+   "target": "binary",
+   "rows": 5000,
+   "tool": "autocarver_dev",
+   "columns": 10,
+   "fit": [
+    8.497664600028656,
+    8.444197400007397,
+    8.481966399936937
+   ],
+   "transform": [
+    0.008655900019221008,
+    0.008961600018665195,
+    0.010526500060223043
+   ]
+  },
+  {
+   "case": "porto_seguro-5000",
+   "dataset": "porto_seguro",
+   "target": "binary",
+   "rows": 5000,
+   "tool": "optbinning",
+   "columns": 10,
+   "fit": [
+    0.2220826999982819,
+    0.22384740004781634,
+    0.22321530000772327
+   ],
+   "transform": [
+    0.003747600014321506,
+    0.003707599942572415,
+    0.003862100071273744
+   ]
+  },
+  {
+   "case": "click_prediction-5000",
+   "dataset": "click_prediction",
+   "target": "binary",
+   "rows": 5000,
+   "tool": "autocarver_dev",
+   "columns": 9,
+   "fit": [
+    0.708927100058645,
+    0.7183440000517294,
+    0.6994785000570118
+   ],
+   "transform": [
+    0.013554099947214127,
+    0.013791400007903576,
+    0.01364999997895211
+   ]
+  },
+  {
+   "case": "click_prediction-5000",
+   "dataset": "click_prediction",
+   "target": "binary",
+   "rows": 5000,
+   "tool": "optbinning",
+   "columns": 5,
+   "fit": [
+    0.09758569998666644,
+    0.09815790003631264,
+    0.09776509995572269
+   ],
+   "transform": [
+    0.007908000028692186,
+    0.00797420006711036,
+    0.00787630002014339
+   ]
+  },
+  {
+   "case": "sulfur-5000",
+   "dataset": "sulfur",
+   "target": "continuous",
+   "rows": 5000,
+   "tool": "autocarver_dev",
+   "columns": 5,
+   "fit": [
+    27.441889999900013,
+    27.41630410007201
+   ],
+   "transform": [
+    0.00909120007418096,
+    0.00916499993763864
+   ]
+  },
+  {
+   "case": "sulfur-5000",
+   "dataset": "sulfur",
+   "target": "continuous",
+   "rows": 5000,
+   "tool": "optbinning",
+   "columns": 5,
+   "fit": [
+    0.26880900003015995,
+    0.27633899997454137,
+    0.2699592999415472
+   ],
+   "transform": [
+    0.0012263000244274735,
+    0.0011282999766990542,
+    0.0011246000649407506
+   ]
+  },
+  {
+   "case": "year-5000",
+   "dataset": "year",
+   "target": "continuous",
+   "rows": 5000,
+   "tool": "autocarver_dev",
+   "columns": 10,
+   "fit": [
+    48.11598740005866,
+    48.90245850000065
+   ],
+   "transform": [
+    0.016619800007902086,
+    0.015229000011458993
+   ]
+  },
+  {
+   "case": "year-5000",
+   "dataset": "year",
+   "target": "continuous",
+   "rows": 5000,
+   "tool": "optbinning",
+   "columns": 10,
+   "fit": [
+    0.9655188999604434,
+    0.9487758999457583,
+    0.9461338999681175
+   ],
+   "transform": [
+    0.0028111999854445457,
+    0.002125500002875924,
+    0.002136500086635351
+   ]
+  },
+  {
+   "case": "yolanda-5000",
+   "dataset": "yolanda",
+   "target": "continuous",
+   "rows": 5000,
+   "tool": "autocarver_dev",
+   "columns": 10,
+   "fit": [
+    48.88861789996736,
+    48.898664099979214
+   ],
+   "transform": [
+    0.015917200013063848,
+    0.01540569995995611
+   ]
+  },
+  {
+   "case": "yolanda-5000",
+   "dataset": "yolanda",
+   "target": "continuous",
+   "rows": 5000,
+   "tool": "optbinning",
+   "columns": 10,
+   "fit": [
+    0.9818131999345496,
+    0.9936077001038939,
+    0.9810484000481665
+   ],
+   "transform": [
+    0.0025749000487849116,
+    0.0021712000016123056,
+    0.002089399960823357
+   ]
+  },
+  {
+   "case": "black_friday-5000",
+   "dataset": "black_friday",
+   "target": "continuous",
+   "rows": 5000,
+   "tool": "autocarver_dev",
+   "columns": 9,
+   "fit": [
+    0.45454089995473623,
+    0.506527499994263,
+    0.45556280005257577
+   ],
+   "transform": [
+    0.013253399985842407,
+    0.013838900020346045,
+    0.013452799990773201
+   ]
+  },
+  {
+   "case": "black_friday-5000",
+   "dataset": "black_friday",
+   "target": "continuous",
+   "rows": 5000,
+   "tool": "optbinning",
+   "columns": 9,
+   "fit": [
+    0.16750290000345558,
+    0.17434290004894137,
+    0.16679950000252575
+   ],
+   "transform": [
+    0.005999600049108267,
+    0.00604629993904382,
+    0.005997899919748306
+   ]
+  },
+  {
+   "case": "bike_sharing-5000",
+   "dataset": "bike_sharing",
+   "target": "continuous",
+   "rows": 5000,
+   "tool": "autocarver_dev",
+   "columns": 11,
+   "fit": [
+    2.4953968999907374,
+    2.533292599953711,
+    2.4740810999646783
+   ],
+   "transform": [
+    0.019898600061424077,
+    0.019305699970573187,
+    0.020059800008311868
+   ]
+  },
+  {
+   "case": "bike_sharing-5000",
+   "dataset": "bike_sharing",
+   "target": "continuous",
+   "rows": 5000,
+   "tool": "optbinning",
+   "columns": 11,
+   "fit": [
+    0.3655602999497205,
+    0.36376340000424534,
+    0.367554199998267
+   ],
+   "transform": [
+    0.004103700048290193,
+    0.003991200006566942,
+    0.00417789991479367
+   ]
+  },
+  {
+   "case": "miniboone-10000",
+   "dataset": "miniboone",
+   "target": "binary",
+   "rows": 10000,
+   "tool": "autocarver_dev",
+   "columns": 10,
+   "fit": [
+    51.68434909998905,
+    51.68495280004572
+   ],
+   "transform": [
+    0.030050899949856102,
+    0.03048560000024736
+   ]
+  },
+  {
+   "case": "miniboone-10000",
+   "dataset": "miniboone",
+   "target": "binary",
+   "rows": 10000,
+   "tool": "optbinning",
+   "columns": 10,
+   "fit": [
+    0.8666433999314904,
+    0.884211300057359,
+    0.8661381000420079
+   ],
+   "transform": [
+    0.0037936000153422356,
+    0.0031932999845594168,
+    0.0032430000137537718
+   ]
+  },
+  {
+   "case": "porto_seguro-10000",
+   "dataset": "porto_seguro",
+   "target": "binary",
+   "rows": 10000,
+   "tool": "autocarver_dev",
+   "columns": 10,
+   "fit": [
+    5.680710699991323,
+    5.640072699985467,
+    5.698401300003752
+   ],
+   "transform": [
+    0.018188599962741137,
+    0.01854540000203997,
+    0.018089800025336444
+   ]
+  },
+  {
+   "case": "porto_seguro-10000",
+   "dataset": "porto_seguro",
+   "target": "binary",
+   "rows": 10000,
+   "tool": "optbinning",
+   "columns": 10,
+   "fit": [
+    0.27854880003724247,
+    0.2798280999995768,
+    0.2711563999764621
+   ],
+   "transform": [
+    0.0060526999877765775,
+    0.005392100079916418,
+    0.005426399991847575
+   ]
+  },
+  {
+   "case": "click_prediction-10000",
+   "dataset": "click_prediction",
+   "target": "binary",
+   "rows": 10000,
+   "tool": "autocarver_dev",
+   "columns": 9,
+   "fit": [
+    1.155135600012727,
+    1.1141126999864355,
+    1.0730728000635281
+   ],
+   "transform": [
+    0.02307019999716431,
+    0.02318859996739775,
+    0.023454800015315413
+   ]
+  },
+  {
+   "case": "click_prediction-10000",
+   "dataset": "click_prediction",
+   "target": "binary",
+   "rows": 10000,
+   "tool": "optbinning",
+   "columns": 5,
+   "fit": [
+    0.14470479998271912,
+    0.147477800026536,
+    0.1457680999301374
+   ],
+   "transform": [
+    0.013905300060287118,
+    0.013249699957668781,
+    0.013855900033377111
+   ]
+  },
+  {
+   "case": "year-10000",
+   "dataset": "year",
+   "target": "continuous",
+   "rows": 10000,
+   "tool": "autocarver_dev",
+   "columns": 10,
+   "fit": [
+    54.0559726000065,
+    54.1770793000469
+   ],
+   "transform": [
+    0.02985719998832792,
+    0.031467300024814904
+   ]
+  },
+  {
+   "case": "year-10000",
+   "dataset": "year",
+   "target": "continuous",
+   "rows": 10000,
+   "tool": "optbinning",
+   "columns": 10,
+   "fit": [
+    0.9871382000856102,
+    0.9836269000079483,
+    0.9801149999257177
+   ],
+   "transform": [
+    0.0031159999780356884,
+    0.0029160999692976475,
+    0.0029419000493362546
+   ]
+  },
+  {
+   "case": "yolanda-10000",
+   "dataset": "yolanda",
+   "target": "continuous",
+   "rows": 10000,
+   "tool": "autocarver_dev",
+   "columns": 10,
+   "fit": [
+    50.25481990003027,
+    49.737072200048715
+   ],
+   "transform": [
+    0.025794000015594065,
+    0.027634399943053722
+   ]
+  },
+  {
+   "case": "yolanda-10000",
+   "dataset": "yolanda",
+   "target": "continuous",
+   "rows": 10000,
+   "tool": "optbinning",
+   "columns": 10,
+   "fit": [
+    0.9570446000434458,
+    0.9359166000504047,
+    0.9499637000262737
+   ],
+   "transform": [
+    0.0032278000144287944,
+    0.002833500038832426,
+    0.0028471999103203416
+   ]
+  },
+  {
+   "case": "black_friday-10000",
+   "dataset": "black_friday",
+   "target": "continuous",
+   "rows": 10000,
+   "tool": "autocarver_dev",
+   "columns": 9,
+   "fit": [
+    0.7344402000308037,
+    0.6711045999545604,
+    0.7049822000553831
+   ],
+   "transform": [
+    0.0217362999683246,
+    0.019747199956327677,
+    0.020308899926021695
+   ]
+  },
+  {
+   "case": "black_friday-10000",
+   "dataset": "black_friday",
+   "target": "continuous",
+   "rows": 10000,
+   "tool": "optbinning",
+   "columns": 9,
+   "fit": [
+    0.20291890006046742,
+    0.20133259997237474,
+    0.19186729995999485
+   ],
+   "transform": [
+    0.00914719991851598,
+    0.009096499998122454,
+    0.0090541000245139
+   ]
+  },
+  {
+   "case": "bike_sharing-10000",
+   "dataset": "bike_sharing",
+   "target": "continuous",
+   "rows": 10000,
+   "tool": "autocarver_dev",
+   "columns": 11,
+   "fit": [
+    2.7177508000750095,
+    2.7170892000431195,
+    2.6958838999271393
+   ],
+   "transform": [
+    0.03237769997213036,
+    0.0306157999439165,
+    0.030490500037558377
+   ]
+  },
+  {
+   "case": "bike_sharing-10000",
+   "dataset": "bike_sharing",
+   "target": "continuous",
+   "rows": 10000,
+   "tool": "optbinning",
+   "columns": 11,
+   "fit": [
+    0.3486829000758007,
+    0.35144269990269095,
+    0.3488973999628797
+   ],
+   "transform": [
+    0.007729899953119457,
+    0.006148800021037459,
+    0.006086300010792911
+   ]
+  },
+  {
+   "case": "synthetic_binary-1000",
+   "dataset": "synthetic_binary",
+   "target": "binary",
+   "rows": 1000,
+   "tool": "autocarver_dev",
+   "columns": 12,
+   "fit": [
+    15.45742940006312,
+    15.434659200021997,
+    15.487216899986379
+   ],
+   "transform": [
+    0.012825399986468256,
+    0.013293699943460524,
+    0.012593300081789494
+   ]
+  },
+  {
+   "case": "synthetic_binary-1000",
+   "dataset": "synthetic_binary",
+   "target": "binary",
+   "rows": 1000,
+   "tool": "optbinning",
+   "columns": 12,
+   "fit": [
+    0.9404622000874951,
+    0.9551298998994753,
+    0.9412630000151694
+   ],
+   "transform": [
+    0.003028000006452203,
+    0.002909500035457313,
+    0.0028439000016078353
+   ]
+  },
+  {
+   "case": "synthetic_binary-1000",
+   "dataset": "synthetic_binary",
+   "target": "binary",
+   "rows": 1000,
+   "tool": "autocarver",
+   "columns": 12,
+   "fit": [
+    15.24349030002486,
+    15.276438200031407,
+    15.366130899987184
+   ],
+   "transform": [
+    0.011625799932517111,
+    0.011410599923692644,
+    0.011921199969947338
+   ]
+  },
+  {
+   "case": "synthetic_multiclass-1000",
+   "dataset": "synthetic_multiclass",
+   "target": "multiclass",
+   "rows": 1000,
+   "tool": "autocarver_dev",
+   "columns": 12,
+   "fit": [
+    21.989980600075796,
+    21.842127999989316
+   ],
+   "transform": [
+    0.013110199943184853,
+    0.01336099999025464
+   ]
+  },
+  {
+   "case": "synthetic_multiclass-1000",
+   "dataset": "synthetic_multiclass",
+   "target": "multiclass",
+   "rows": 1000,
+   "tool": "optbinning",
+   "columns": 8,
+   "fit": [
+    2.859706399962306,
+    2.8666697000153363,
+    2.9316420999821275
+   ],
+   "transform": [
+    0.0012528999941423535,
+    0.0012023999588564038,
+    0.0012665999820455909
+   ]
+  },
+  {
+   "case": "synthetic_multiclass-1000",
+   "dataset": "synthetic_multiclass",
+   "target": "multiclass",
+   "rows": 1000,
+   "tool": "autocarver",
+   "columns": 12,
+   "fit": [
+    21.79694849997759,
+    21.572471599909477
+   ],
+   "transform": [
+    0.013684800011105835,
+    0.014196300064213574
+   ]
+  },
+  {
+   "case": "synthetic_ordinal-1000",
+   "dataset": "synthetic_ordinal",
+   "target": "ordinal",
+   "rows": 1000,
+   "tool": "autocarver_dev",
+   "columns": 12,
+   "fit": [
+    16.19173109997064,
+    16.157092800014652,
+    16.07242420001421
+   ],
+   "transform": [
+    0.01347840006928891,
+    0.013948299922049046,
+    0.013464100076816976
+   ]
+  },
+  {
+   "case": "synthetic_ordinal-1000",
+   "dataset": "synthetic_ordinal",
+   "target": "ordinal",
+   "rows": 1000,
+   "tool": "optbinning",
+   "columns": 12,
+   "fit": [
+    0.8033266999991611,
+    0.8126349000958726,
+    0.7939694999950007
+   ],
+   "transform": [
+    0.0030539999715983868,
+    0.002796799992211163,
+    0.0034863000037148595
+   ]
+  },
+  {
+   "case": "synthetic_ordinal-1000",
+   "dataset": "synthetic_ordinal",
+   "target": "ordinal",
+   "rows": 1000,
+   "tool": "autocarver",
+   "columns": 12,
+   "fit": [
+    15.9365201999899,
+    15.888110099942423,
+    15.961522300029173
+   ],
+   "transform": [
+    0.013676500064320862,
+    0.013426100020296872,
+    0.013838600018061697
+   ]
+  },
+  {
+   "case": "synthetic_continuous-1000",
+   "dataset": "synthetic_continuous",
+   "target": "continuous",
+   "rows": 1000,
+   "tool": "autocarver_dev",
+   "columns": 12,
+   "fit": [
+    15.7757266999688,
+    15.806432300014421,
+    15.728805599967018
+   ],
+   "transform": [
+    0.012990199960768223,
+    0.013261500047519803,
+    0.012479000026360154
+   ]
+  },
+  {
+   "case": "synthetic_continuous-1000",
+   "dataset": "synthetic_continuous",
+   "target": "continuous",
+   "rows": 1000,
+   "tool": "optbinning",
+   "columns": 12,
+   "fit": [
+    0.6507060999283567,
+    0.6561360999476165,
+    0.651075900066644
+   ],
+   "transform": [
+    0.0028918000170961022,
+    0.0028568000998347998,
+    0.0028612999012693763
+   ]
+  },
+  {
+   "case": "synthetic_continuous-1000",
+   "dataset": "synthetic_continuous",
+   "target": "continuous",
+   "rows": 1000,
+   "tool": "autocarver",
+   "columns": 12,
+   "fit": [
+    14.817826500046067,
+    14.807092199916951,
+    14.848170200013556
+   ],
+   "transform": [
+    0.013070899993181229,
+    0.012917800107970834,
+    0.012765099992975593
+   ]
+  },
+  {
+   "case": "synthetic_binary-5000",
+   "dataset": "synthetic_binary",
+   "target": "binary",
+   "rows": 5000,
+   "tool": "autocarver_dev",
+   "columns": 12,
+   "fit": [
+    21.32719250000082,
+    21.453473799978383
+   ],
+   "transform": [
+    0.02609990001656115,
+    0.026312600006349385
+   ]
+  },
+  {
+   "case": "synthetic_binary-5000",
+   "dataset": "synthetic_binary",
+   "target": "binary",
+   "rows": 5000,
+   "tool": "optbinning",
+   "columns": 12,
+   "fit": [
+    1.038257599924691,
+    1.0379063999280334,
+    1.032177900080569
+   ],
+   "transform": [
+    0.005555200041271746,
+    0.004977900069206953,
+    0.006058199913240969
+   ]
+  },
+  {
+   "case": "synthetic_binary-5000",
+   "dataset": "synthetic_binary",
+   "target": "binary",
+   "rows": 5000,
+   "tool": "autocarver",
+   "columns": 12,
+   "fit": [
+    21.13826220005285,
+    21.09099029994104
+   ],
+   "transform": [
+    0.025589699973352253,
+    0.025540500064380467
+   ]
+  },
+  {
+   "case": "synthetic_multiclass-5000",
+   "dataset": "synthetic_multiclass",
+   "target": "multiclass",
+   "rows": 5000,
+   "tool": "autocarver_dev",
+   "columns": 12,
+   "fit": [
+    21.82807289995253,
+    21.902367900009267
+   ],
+   "transform": [
+    0.026822500047273934,
+    0.02548250008840114
+   ]
+  },
+  {
+   "case": "synthetic_multiclass-5000",
+   "dataset": "synthetic_multiclass",
+   "target": "multiclass",
+   "rows": 5000,
+   "tool": "optbinning",
+   "columns": 8,
+   "fit": [
+    2.881911200005561,
+    2.8945141000440344,
+    2.911178500042297
+   ],
+   "transform": [
+    0.0018790001049637794,
+    0.001837100018747151,
+    0.0018666000105440617
+   ]
+  },
+  {
+   "case": "synthetic_multiclass-5000",
+   "dataset": "synthetic_multiclass",
+   "target": "multiclass",
+   "rows": 5000,
+   "tool": "autocarver",
+   "columns": 12,
+   "fit": [
+    21.684654099983163,
+    21.804904600023292
+   ],
+   "transform": [
+    0.025880300090648234,
+    0.026110899983905256
+   ]
+  },
+  {
+   "case": "synthetic_ordinal-5000",
+   "dataset": "synthetic_ordinal",
+   "target": "ordinal",
+   "rows": 5000,
+   "tool": "autocarver_dev",
+   "columns": 12,
+   "fit": [
+    15.984192500007339,
+    16.059098599944264,
+    16.027972399955615
+   ],
+   "transform": [
+    0.025205700076185167,
+    0.024858799995854497,
+    0.025032900040969253
+   ]
+  },
+  {
+   "case": "synthetic_ordinal-5000",
+   "dataset": "synthetic_ordinal",
+   "target": "ordinal",
+   "rows": 5000,
+   "tool": "optbinning",
+   "columns": 12,
+   "fit": [
+    0.720602500019595,
+    0.7528926000231877,
+    0.7185459000756964
+   ],
+   "transform": [
+    0.005291000008583069,
+    0.005339600029401481,
+    0.005171499913558364
+   ]
+  },
+  {
+   "case": "synthetic_ordinal-5000",
+   "dataset": "synthetic_ordinal",
+   "target": "ordinal",
+   "rows": 5000,
+   "tool": "autocarver",
+   "columns": 12,
+   "fit": [
+    15.915893399971537,
+    15.867831700015813,
+    15.785874500055797
+   ],
+   "transform": [
+    0.024258599965833127,
+    0.02374420000705868,
+    0.025564600015059114
+   ]
+  },
+  {
+   "case": "synthetic_continuous-5000",
+   "dataset": "synthetic_continuous",
+   "target": "continuous",
+   "rows": 5000,
+   "tool": "autocarver_dev",
+   "columns": 12,
+   "fit": [
+    15.38173220003955,
+    15.409134200075641,
+    15.7840422000736
+   ],
+   "transform": [
+    0.023802199983038008,
+    0.023660499951802194,
+    0.02713709999807179
+   ]
+  },
+  {
+   "case": "synthetic_continuous-5000",
+   "dataset": "synthetic_continuous",
+   "target": "continuous",
+   "rows": 5000,
+   "tool": "optbinning",
+   "columns": 12,
+   "fit": [
+    0.6440024999901652,
+    0.6455720999510959,
+    0.6400055000558496
+   ],
+   "transform": [
+    0.005435700062662363,
+    0.004869600059464574,
+    0.0051787999691441655
+   ]
+  },
+  {
+   "case": "synthetic_continuous-5000",
+   "dataset": "synthetic_continuous",
+   "target": "continuous",
+   "rows": 5000,
+   "tool": "autocarver",
+   "columns": 12,
+   "fit": [
+    15.18073230003938,
+    15.170115899993107,
+    15.137589299934916
+   ],
+   "transform": [
+    0.024045399972237647,
+    0.024247199995443225,
+    0.024282600032165647
+   ]
+  },
+  {
+   "case": "synthetic_binary-10000",
+   "dataset": "synthetic_binary",
+   "target": "binary",
+   "rows": 10000,
+   "tool": "autocarver_dev",
+   "columns": 12,
+   "fit": [
+    15.72250160004478,
+    15.544255599961616,
+    15.68748520000372
+   ],
+   "transform": [
+    0.039224499952979386,
+    0.03721780003979802,
+    0.039989500073716044
+   ]
+  },
+  {
+   "case": "synthetic_binary-10000",
+   "dataset": "synthetic_binary",
+   "target": "binary",
+   "rows": 10000,
+   "tool": "optbinning",
+   "columns": 12,
+   "fit": [
+    1.0053664000006393,
+    0.9921421998878941,
+    1.0018765000859275
+   ],
+   "transform": [
+    0.007747000083327293,
+    0.0076104000909253955,
+    0.00796779990196228
+   ]
+  },
+  {
+   "case": "synthetic_binary-10000",
+   "dataset": "synthetic_binary",
+   "target": "binary",
+   "rows": 10000,
+   "tool": "autocarver",
+   "columns": 12,
+   "fit": [
+    15.411438600043766,
+    15.404575099935755,
+    15.375790999969468
+   ],
+   "transform": [
+    0.03666660003364086,
+    0.03581620007753372,
+    0.036124000092968345
+   ]
+  },
+  {
+   "case": "synthetic_multiclass-10000",
+   "dataset": "synthetic_multiclass",
+   "target": "multiclass",
+   "rows": 10000,
+   "tool": "autocarver_dev",
+   "columns": 12,
+   "fit": [
+    21.809101000078954,
+    21.61078470002394
+   ],
+   "transform": [
+    0.03908899996895343,
+    0.03924349998123944
+   ]
+  },
+  {
+   "case": "synthetic_multiclass-10000",
+   "dataset": "synthetic_multiclass",
+   "target": "multiclass",
+   "rows": 10000,
+   "tool": "optbinning",
+   "columns": 8,
+   "fit": [
+    2.1802705000154674,
+    2.206369600025937,
+    2.2011453999439254
+   ],
+   "transform": [
+    0.0026798000326380134,
+    0.0024712999584153295,
+    0.002613399992696941
+   ]
+  },
+  {
+   "case": "synthetic_multiclass-10000",
+   "dataset": "synthetic_multiclass",
+   "target": "multiclass",
+   "rows": 10000,
+   "tool": "autocarver",
+   "columns": 12,
+   "fit": [
+    21.374853599932976,
+    21.247459099977277
+   ],
+   "transform": [
+    0.039006900042295456,
+    0.041192200034856796
+   ]
+  },
+  {
+   "case": "synthetic_ordinal-10000",
+   "dataset": "synthetic_ordinal",
+   "target": "ordinal",
+   "rows": 10000,
+   "tool": "autocarver_dev",
+   "columns": 12,
+   "fit": [
+    15.545625300030224,
+    15.429107300005853,
+    15.524020800017752
+   ],
+   "transform": [
+    0.03580469998996705,
+    0.03691509994678199,
+    0.0384051000000909
+   ]
+  },
+  {
+   "case": "synthetic_ordinal-10000",
+   "dataset": "synthetic_ordinal",
+   "target": "ordinal",
+   "rows": 10000,
+   "tool": "optbinning",
+   "columns": 12,
+   "fit": [
+    0.6715449000475928,
+    0.6634832000127062,
+    0.6618781000142917
+   ],
+   "transform": [
+    0.007940199924632907,
+    0.0075298999436199665,
+    0.007640399970114231
+   ]
+  },
+  {
+   "case": "synthetic_ordinal-10000",
+   "dataset": "synthetic_ordinal",
+   "target": "ordinal",
+   "rows": 10000,
+   "tool": "autocarver",
+   "columns": 12,
+   "fit": [
+    15.317099399981089,
+    15.329386899946257,
+    15.196572699933313
+   ],
+   "transform": [
+    0.03841939999256283,
+    0.037171300034970045,
+    0.038179000024683774
+   ]
+  },
+  {
+   "case": "synthetic_continuous-10000",
+   "dataset": "synthetic_continuous",
+   "target": "continuous",
+   "rows": 10000,
+   "tool": "autocarver_dev",
+   "columns": 12,
+   "fit": [
+    15.390443900018,
+    15.24867539992556,
+    15.56603330001235
+   ],
+   "transform": [
+    0.03804619994480163,
+    0.03647270007058978,
+    0.037095700041390955
+   ]
+  },
+  {
+   "case": "synthetic_continuous-10000",
+   "dataset": "synthetic_continuous",
+   "target": "continuous",
+   "rows": 10000,
+   "tool": "optbinning",
+   "columns": 12,
+   "fit": [
+    0.6034549000905827,
+    0.5849102000938728,
+    0.5820054999785498
+   ],
+   "transform": [
+    0.007695399923250079,
+    0.007600599899888039,
+    0.007760200067423284
+   ]
+  },
+  {
+   "case": "synthetic_continuous-10000",
+   "dataset": "synthetic_continuous",
+   "target": "continuous",
+   "rows": 10000,
+   "tool": "autocarver",
+   "columns": 12,
+   "fit": [
+    15.100867300061509,
+    15.087728700018488,
+    14.95058699999936
+   ],
+   "transform": [
+    0.03663659992162138,
+    0.03626700001768768,
+    0.03772480005864054
+   ]
+  },
+  {
+   "case": "kick-1000",
+   "dataset": "kick",
+   "target": "binary",
+   "rows": 1000,
+   "tool": "autocarver_dev",
+   "columns": 11,
+   "fit": [
+    48.94722470000852,
+    48.95466120005585
+   ],
+   "transform": [
+    0.01257879997137934,
+    0.01175639999564737
+   ]
+  },
+  {
+   "case": "kick-1000",
+   "dataset": "kick",
+   "target": "binary",
+   "rows": 1000,
+   "tool": "optbinning",
+   "columns": 11,
+   "fit": [
+    0.47709339996799827,
+    0.469684400013648
+   ],
+   "transform": [
+    0.0043064000783488154,
+    0.0043539999751374125
+   ]
+  },
+  {
+   "case": "okcupid-1000",
+   "dataset": "okcupid",
+   "target": "multiclass",
+   "rows": 1000,
+   "tool": "autocarver_dev",
+   "columns": 10,
+   "fit": [
+    2.0335046999389306,
+    2.0762909000040963
+   ],
+   "transform": [
+    0.011164300027303398,
+    0.010943600093014538
+   ]
+  },
+  {
+   "case": "okcupid-1000",
+   "dataset": "okcupid",
+   "target": "multiclass",
+   "rows": 1000,
+   "tool": "optbinning",
+   "columns": 5,
+   "fit": [
+    0.2982879000483081,
+    0.30450769991148263
+   ],
+   "transform": [
+    0.0009883999591693282,
+    0.000862700049765408
+   ]
+  },
+  {
+   "case": "traffic-1000",
+   "dataset": "traffic",
+   "target": "multiclass",
+   "rows": 1000,
+   "tool": "autocarver_dev",
+   "columns": 8,
+   "fit": [
+    7.465085400035605,
+    7.43770210002549
+   ],
+   "transform": [
+    0.007442499976605177,
+    0.007738799904473126
+   ]
+  },
+  {
+   "case": "traffic-1000",
+   "dataset": "traffic",
+   "target": "multiclass",
+   "rows": 1000,
+   "tool": "optbinning",
+   "columns": 3,
+   "fit": [
+    1.1176432999782264,
+    1.122675699996762
+   ],
+   "transform": [
+    0.0005807999987155199,
+    0.0005773999728262424
+   ]
+  },
+  {
+   "case": "house_sales-1000",
+   "dataset": "house_sales",
+   "target": "continuous",
+   "rows": 1000,
+   "tool": "autocarver_dev",
+   "columns": 10,
+   "fit": [
+    12.180955999996513,
+    12.23076669999864
+   ],
+   "transform": [
+    0.010806599981151521,
+    0.010537000023759902
+   ]
+  },
+  {
+   "case": "house_sales-1000",
+   "dataset": "house_sales",
+   "target": "continuous",
+   "rows": 1000,
+   "tool": "optbinning",
+   "columns": 10,
+   "fit": [
+    0.3654824000550434,
+    0.3516535999951884
+   ],
+   "transform": [
+    0.0031919999746605754,
+    0.0022591000888496637
+   ]
+  },
+  {
+   "case": "diabetes-1000",
+   "dataset": "diabetes",
+   "target": "ordinal",
+   "rows": 1000,
+   "tool": "autocarver_dev",
+   "columns": 12,
+   "fit": [
+    5.703792399959639,
+    5.693546199938282
+   ],
+   "transform": [
+    0.008678100071847439,
+    0.008532000007107854
+   ]
+  },
+  {
+   "case": "diabetes-1000",
+   "dataset": "diabetes",
+   "target": "ordinal",
+   "rows": 1000,
+   "tool": "optbinning",
+   "columns": 12,
+   "fit": [
+    0.17293960007373244,
+    0.1746332999318838
+   ],
+   "transform": [
+    0.004230099963024259,
+    0.004121400066651404
+   ]
+  },
+  {
+   "case": "road_safety-1000",
+   "dataset": "road_safety",
+   "target": "ordinal",
+   "rows": 1000,
+   "tool": "autocarver_dev",
+   "columns": 13,
+   "fit": [
+    10.921560299932025,
+    10.841392699978314
+   ],
+   "transform": [
+    0.006440300028771162,
+    0.007796899997629225
+   ]
+  },
+  {
+   "case": "road_safety-1000",
+   "dataset": "road_safety",
+   "target": "ordinal",
+   "rows": 1000,
+   "tool": "optbinning",
+   "columns": 13,
+   "fit": [
+    0.5230507000815123,
+    0.5147327999584377
+   ],
+   "transform": [
+    0.003520699916407466,
+    0.003536800039000809
+   ]
+  },
+  {
+   "case": "kick-10000",
+   "dataset": "kick",
+   "target": "binary",
+   "rows": 10000,
+   "tool": "autocarver_dev",
+   "columns": 11,
+   "fit": [
+    18.948278600000776,
+    18.921626399969682
+   ],
+   "transform": [
+    0.03656779997982085,
+    0.0385598000138998
+   ]
+  },
+  {
+   "case": "kick-10000",
+   "dataset": "kick",
+   "target": "binary",
+   "rows": 10000,
+   "tool": "optbinning",
+   "columns": 11,
+   "fit": [
+    0.5804278000723571,
+    0.5598102000076324
+   ],
+   "transform": [
+    0.01073849992826581,
+    0.010108100017532706
+   ]
+  },
+  {
+   "case": "okcupid-10000",
+   "dataset": "okcupid",
+   "target": "multiclass",
+   "rows": 10000,
+   "tool": "autocarver_dev",
+   "columns": 10,
+   "fit": [
+    6.94344339997042,
+    6.9879488999722525
+   ],
+   "transform": [
+    0.05156280007213354,
+    0.05345990008208901
+   ]
+  },
+  {
+   "case": "okcupid-10000",
+   "dataset": "okcupid",
+   "target": "multiclass",
+   "rows": 10000,
+   "tool": "optbinning",
+   "columns": 5,
+   "fit": [
+    0.8337167000863701,
+    0.8945550000062212
+   ],
+   "transform": [
+    0.0017047999426722527,
+    0.0015578999882563949
+   ]
+  },
+  {
+   "case": "traffic-10000",
+   "dataset": "traffic",
+   "target": "multiclass",
+   "rows": 10000,
+   "tool": "autocarver_dev",
+   "columns": 8,
+   "fit": [
+    13.524465200025588,
+    13.46644109999761
+   ],
+   "transform": [
+    0.035822900012135506,
+    0.03565480001270771
+   ]
+  },
+  {
+   "case": "traffic-10000",
+   "dataset": "traffic",
+   "target": "multiclass",
+   "rows": 10000,
+   "tool": "optbinning",
+   "columns": 3,
+   "fit": [
+    2.0748786000767723,
+    2.0880340000148863
+   ],
+   "transform": [
+    0.0010011999402195215,
+    0.001003399956971407
+   ]
+  },
+  {
+   "case": "house_sales-10000",
+   "dataset": "house_sales",
+   "target": "continuous",
+   "rows": 10000,
+   "tool": "autocarver_dev",
+   "columns": 10,
+   "fit": [
+    14.921203100006096,
+    14.922799999942072
+   ],
+   "transform": [
+    0.04085560003295541,
+    0.04083050007466227
+   ]
+  },
+  {
+   "case": "house_sales-10000",
+   "dataset": "house_sales",
+   "target": "continuous",
+   "rows": 10000,
+   "tool": "optbinning",
+   "columns": 10,
+   "fit": [
+    0.3266795000527054,
+    0.32696640002541244
+   ],
+   "transform": [
+    0.004783799988217652,
+    0.004466500016860664
+   ]
+  },
+  {
+   "case": "diabetes-10000",
+   "dataset": "diabetes",
+   "target": "ordinal",
+   "rows": 10000,
+   "tool": "autocarver_dev",
+   "columns": 12,
+   "fit": [
+    1.8714858000166714,
+    1.8295520999236032
+   ],
+   "transform": [
+    0.04207309999037534,
+    0.041320000076666474
+   ]
+  },
+  {
+   "case": "diabetes-10000",
+   "dataset": "diabetes",
+   "target": "ordinal",
+   "rows": 10000,
+   "tool": "optbinning",
+   "columns": 12,
+   "fit": [
+    0.2336747000226751,
+    0.2378717000829056
+   ],
+   "transform": [
+    0.01044830004684627,
+    0.009675399982370436
+   ]
+  },
+  {
+   "case": "road_safety-10000",
+   "dataset": "road_safety",
+   "target": "ordinal",
+   "rows": 10000,
+   "tool": "autocarver_dev",
+   "columns": 13,
+   "fit": [
+    15.873304500011727,
+    15.751688799937256
+   ],
+   "transform": [
+    0.05654760007746518,
+    0.05670409998856485
+   ]
+  },
+  {
+   "case": "road_safety-10000",
+   "dataset": "road_safety",
+   "target": "ordinal",
+   "rows": 10000,
+   "tool": "optbinning",
+   "columns": 13,
+   "fit": [
+    0.529579000081867,
+    0.53770370001439
+   ],
+   "transform": [
+    0.009260199964046478,
+    0.00905260001309216
+   ]
+  }
+ ]
+}

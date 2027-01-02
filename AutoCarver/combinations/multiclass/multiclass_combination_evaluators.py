@@ -1,19 +1,20 @@
 """Module for multiclass combination evaluators."""
 
 from abc import ABC
+from collections.abc import Iterator
 
 import numpy as np
 import pandas as pd
 
 from AutoCarver.combinations.multiclass.multiclass_target_rates import CAScoreRate, MulticlassTargetRate
+from AutoCarver.combinations.utils.bic import BicCombinationEvaluator
 from AutoCarver.combinations.utils.combination_evaluator import AggregatedSample, CombinationEvaluator
-from AutoCarver.combinations.utils.combinations import combination_formatter, group_crosstab
+from AutoCarver.combinations.utils.combinations import group_crosstab
 from AutoCarver.combinations.utils.dp import (
+    Partition,
+    chi2_partitions,
     compact_empty_modalities,
     dp_inputs_from_xagg,
-    sort_key,
-    splits_to_combination,
-    top_k_partitions,
 )
 from AutoCarver.combinations.utils.target_rate import TargetRate
 from AutoCarver.features import GroupedList
@@ -31,7 +32,7 @@ class MulticlassCombinationEvaluator(CombinationEvaluator[pd.DataFrame], ABC):
     columns. Concrete subclasses pick which chi²-family statistic ranks
     combinations via :attr:`sort_by`:
 
-    * :ref:`tschuprowt` — Tschuprow's T (**default**), whose ``sqrt((B-1)(K-1))``
+    * :ref:`tschuprowt` — Tschuprow's T, whose ``sqrt((B-1)(K-1))``
       correction stays comparable across combinations with different group
       counts;
     * :ref:`cramerv` — Cramér's V.
@@ -96,15 +97,13 @@ class MulticlassCombinationEvaluator(CombinationEvaluator[pd.DataFrame], ABC):
         """DP-based override with progressive top-K (mirrors the ordinal/binary paths).
 
         Fits (and fixes) the CA axis from the feature's raw train crosstab
-        *before* any candidate is scored (see :meth:`MulticlassTargetRate.fit_axis`)
+        *before* any candidate is scored (see :meth:`MulticlassTargetRate.fit_reference`)
         — every later viability check (train candidate, dev candidate) then
         projects onto that same axis.
 
-        The NaN path (:meth:`_get_best_combination_with_nan`) is **not**
-        overridden, mirroring :class:`OrdinalCombinationEvaluator`: it runs
-        after this method has applied the best non-NaN grouping, so it
-        enumerates over the already-small grouped label set and the
-        inherited enumerate-and-score path is cheap there.
+        The NaN path (:meth:`_get_best_combination_with_nan`) only needs a DP when
+        this search fails: otherwise it enumerates over the already-small grouped
+        label set, where the inherited enumerate-and-score path is cheap.
         """
         feature_labels = self.feature.labels
         if feature_labels is None:
@@ -120,7 +119,7 @@ class MulticlassCombinationEvaluator(CombinationEvaluator[pd.DataFrame], ABC):
         # combination (train or dev) is scored against it. Must run before the
         # historize/bail-out below: the inherited NaN path (which may now run
         # after a Gate-1 bail-out) needs the axis fitted.
-        self.target_rate.fit_axis(self.samples.train.xagg)  # type: ignore
+        self._fit_target_rate()
 
         self._historize_raw_combination()
 
@@ -133,7 +132,7 @@ class MulticlassCombinationEvaluator(CombinationEvaluator[pd.DataFrame], ABC):
 
         # Progressive top-K with ×4 growth (shared driver), mirroring binary/ordinal.
         viable = self._search_escalating(
-            lambda top_k: _top_k_partitions_chi2_dp_multiclass(
+            lambda top_k: _chi2_partitions(
                 M,
                 n_per_mod,
                 col_sums,
@@ -148,9 +147,23 @@ class MulticlassCombinationEvaluator(CombinationEvaluator[pd.DataFrame], ABC):
         self._apply_best_combination(viable)
         return viable
 
+    def _get_best_combination_with_nan(self, best_combination: dict | None) -> dict | None:
+        """Fans missing values out around the DP's best partitions when the non-NaN search failed."""
+        if best_combination is not None or not (self.dropna and self.feature.has_nan):
+            return super()._get_best_combination_with_nan(best_combination)
+        return self._search_nan_fanout_crosstab(
+            lambda labels, top_k: _chi2_partitions(
+                *dp_inputs_from_xagg(self.samples.train.xagg, labels),  # type: ignore
+                max_n_mod=self.max_n_mod,
+                raw_index=labels,
+                sort_by=self.sort_by,
+                top_k=top_k,
+            )
+        )
+
 
 class TschuprowtMulticlassCombinations(MulticlassCombinationEvaluator):
-    """Tschuprow's T based combination evaluation toolkit (multiclass default).
+    """Tschuprow's T based combination evaluation toolkit for a multiclass target.
 
     Search uses :ref:`progressive top-K interval DP <DPChi2>` over the
     closed-form Pearson :math:`\\chi^2` decomposition, generalised to a
@@ -173,6 +186,13 @@ class CramervMulticlassCombinations(MulticlassCombinationEvaluator):
     sort_by = "cramerv"
 
 
+class BicMulticlassCombinations(BicCombinationEvaluator, MulticlassCombinationEvaluator):
+    """BIC based combination evaluation toolkit for a multiclass target.
+
+    See :ref:`BicCombinations`.
+    """
+
+
 # ---------------------------------------------------------------------------
 # Closed-form chi^2 helpers (K-column contingency tables)
 # ---------------------------------------------------------------------------
@@ -180,7 +200,7 @@ class CramervMulticlassCombinations(MulticlassCombinationEvaluator):
 # AutoCarver.stats.chi2 (imported above).
 
 
-def _top_k_partitions_chi2_dp_multiclass(  # noqa: C901
+def _chi2_partitions(
     M: np.ndarray,
     n_per_mod: np.ndarray,
     col_sums: np.ndarray,
@@ -190,80 +210,24 @@ def _top_k_partitions_chi2_dp_multiclass(  # noqa: C901
     sort_by: str,
     top_k: int,
     tol: float = 1e-10,
-) -> list[dict]:
-    """Top-K consecutive partitions ranked by ``sort_by`` (cramerv / tschuprowt).
+) -> Iterator[Partition]:
+    """Top-K consecutive partitions ranked by ``sort_by`` (cramerv / tschuprowt), found as they are asked for.
 
-    Multiclass analogue of
-    :func:`AutoCarver.combinations.binary.binary_combination_evaluators._top_k_partitions_chi2_dp`,
-    generalised from a ``(2,)`` per-segment observed vector to ``(K,)``: the
-    per-segment chi² contribution is additive across groups **given a fixed
-    number of groups k** (the column marginals and total depend only on
-    ``k``, not on the split positions), so a separate interval-DP per
-    ``k in [2, K]`` still applies.
-
-    Empty raw modalities (all-zero rows) carry no observations and must never
-    form their own group — same hazard the ordinal DP hit once (an empty
-    group changes the effective ``B``, silently shifting which candidates are
-    even comparable at a given ``k``). Run the DP over the non-empty
-    modalities only, then fold each empty modality back into an adjacent
-    group when emitting (leading empties join the first group, trailing
-    empties the last).
+    See :func:`~AutoCarver.combinations.utils.dp.chi2_partitions`. Empty raw modalities (all-zero
+    rows) carry no observations and must never form their own group: an empty group changes the
+    effective number of groups, silently shifting which candidates are even comparable. The search
+    runs over the non-empty modalities only, and each empty one is folded back into an adjacent
+    group (leading empties join the first group, trailing empties the last).
     """
-    if sort_by not in ("cramerv", "tschuprowt"):
-        raise ValueError(f"sort_by must be 'cramerv' or 'tschuprowt', got {sort_by!r}")
-
-    n_classes = M.shape[1]
-    total_n = float(n_per_mod.sum())
-
+    _ = col_sums  # same as the column sums of ``M``
     keep, kept_M, _ = compact_empty_modalities(M, n_per_mod)
-    n_kept = len(keep)
-    cap = min(max_n_mod, n_kept)
-    if cap < 2 or total_n < 2:
-        return []
+    if n_per_mod.sum() < 2:
+        return iter(())
+    return chi2_partitions(kept_M, raw_index, keep, max_n_mod=max_n_mod, sort_by=sort_by, top_k=top_k, tol=tol)
 
-    col_totals = col_sums.astype(np.float64)
-    prefix = np.concatenate([np.zeros((1, n_classes)), np.cumsum(kept_M, axis=0)], axis=0)
 
-    all_entries: list[tuple[float, float, float, tuple[int, ...]]] = []
-
-    for k_groups in range(2, cap + 1):
-        C = col_totals + k_groups * tol
-        N_with_tol = total_n + k_groups * n_classes * tol
-        yates = k_groups == 2 and n_classes == 2
-
-        def seg_cost(i: int, j: int, _C: np.ndarray = C, _N: float = N_with_tol, _yates: bool = yates) -> float:
-            obs = (prefix[j] - prefix[i]) + tol
-            R = float(obs.sum())
-            E = R * _C / _N
-            if _yates:
-                diff = E - obs
-                shift = np.minimum(0.5, np.abs(diff)) * np.sign(diff)
-                obs = obs + shift
-            return float(((obs - E) ** 2 / E).sum())
-
-        # Only the final row (k == k_groups) is used: rebuilding the DP per k_groups
-        # is required because C/N/yates depend on k_groups (see docstring).
-        entries = top_k_partitions(n_mod=n_kept, cap=k_groups, seg_cost=seg_cost, top_k=top_k, maximize=True)
-
-        for k, chi2, splits in entries:
-            if k != k_groups:
-                continue
-            cramerv, tschuprowt = _cramerv_tschuprowt(chi2, total_n, k_groups, n_classes, tol)
-            sort_val = tschuprowt if sort_by == "tschuprowt" else cramerv
-            all_entries.append((sort_key(sort_val), cramerv, tschuprowt, splits))
-
-    all_entries.sort(key=lambda e: e[0], reverse=True)
-    all_entries = all_entries[:top_k]
-
-    out: list[dict] = []
-    for _, cv, tt, splits in all_entries:
-        combination = splits_to_combination(splits, raw_index, keep=keep)
-        out.append(
-            {
-                "combination": combination,
-                "index_to_groupby": combination_formatter(combination),
-                "cramerv": float(cv),
-                "tschuprowt": float(tt),
-            }
-        )
-    return out
+def _top_k_partitions_chi2_dp_multiclass(
+    M: np.ndarray, n_per_mod: np.ndarray, col_sums: np.ndarray, **kwargs
+) -> list[dict]:
+    """:func:`_chi2_partitions` as a list of ``{combination, index_to_groupby, cramerv, tschuprowt}``."""
+    return [partition.to_dict() for partition in _chi2_partitions(M, n_per_mod, col_sums, **kwargs)]

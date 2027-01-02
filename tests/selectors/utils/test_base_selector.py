@@ -17,11 +17,11 @@ from AutoCarver.selectors.utils.base_selector import (
     apply_measures,
     get_best_features,
     get_default_metrics,
+    get_measure_value,
     get_qualitative_metrics,
     get_quantitative_metrics,
     remove_default_metrics,
     remove_duplicates,
-    sort_features_per_measure,
     split_budget,
 )
 
@@ -151,19 +151,10 @@ def test_remove_duplicates() -> None:
     assert unique_features[1] == feature2
 
 
-def test_sort_features_per_measure(measure: BaseMeasure) -> None:
-    """function test of sort_features_per_measure"""
-    feature1 = BaseFeature("feature1")
-    feature1.measures = {measure.__name__: {"value": 0.5}}
-    feature2 = BaseFeature("feature2")
-    feature2.measures = {measure.__name__: {"value": 0.2}}
-    feature3 = BaseFeature("feature3")
-    feature3.measures = {measure.__name__: {"value": 0.8}}
-    features = [feature1, feature2, feature3]
-    sorted_features = sort_features_per_measure(features, measure)
-    assert sorted_features[0] == feature2
-    assert sorted_features[1] == feature1
-    assert sorted_features[2] == feature3
+def _best_feature(features: list[BaseFeature], measure: BaseMeasure) -> BaseFeature:
+    """First of the features with the best value of ``measure``."""
+    sign = 1 if measure.higher_is_better else -1
+    return max(features, key=lambda feature: sign * round(get_measure_value(feature, measure), 12))
 
 
 def test_apply_measures(
@@ -470,20 +461,20 @@ def test_base_selector_select(
     assert len(best_features) == 2
 
     # checking that one feature has been selected in qualitatives
-    qualitative_sorted_features = sort_features_per_measure(
+    best_qualitative = _best_feature(
         get_qualitative_features(features_object),
         remove_default_metrics(get_qualitative_metrics(measures))[0],
     )
     assert len(get_qualitative_features(best_features)) == 1
-    assert get_qualitative_features(best_features)[0] == qualitative_sorted_features[0]
+    assert get_qualitative_features(best_features)[0] == best_qualitative
 
     # checking that one feature has been selected in quantitatives
-    quantitative_sorted_features = sort_features_per_measure(
+    best_quantitative = _best_feature(
         get_quantitative_features(features_object),
         remove_default_metrics(get_quantitative_metrics(measures))[0],
     )
     assert len(get_quantitative_features(best_features)) == 1
-    assert get_quantitative_features(best_features)[0] == quantitative_sorted_features[0]
+    assert get_quantitative_features(best_features)[0] == best_quantitative
 
 
 def test_base_selector_scores_all_features_exhaustively(
@@ -520,17 +511,17 @@ def test_base_selector_scores_all_features_exhaustively(
     assert len(get_qualitative_features(best_features)) == 1
 
     # the selected feature is the global best across all features of its type
-    quantitative_sorted_features = sort_features_per_measure(
+    best_quantitative = _best_feature(
         get_quantitative_features(features_object),
         remove_default_metrics(get_quantitative_metrics(measures))[0],
     )
-    assert get_quantitative_features(best_features)[0] == quantitative_sorted_features[0]
+    assert get_quantitative_features(best_features)[0] == best_quantitative
 
-    qualitative_sorted_features = sort_features_per_measure(
+    best_qualitative = _best_feature(
         get_qualitative_features(features_object),
         remove_default_metrics(get_qualitative_metrics(measures))[0],
     )
-    assert get_qualitative_features(best_features)[0] == qualitative_sorted_features[0]
+    assert get_qualitative_features(best_features)[0] == best_qualitative
 
 
 def test_no_budget_keeps_every_feature(
@@ -554,7 +545,7 @@ def test_verbose_prints_per_type_counts(
     filters: list[BaseFilter],
     capsys,
 ) -> None:
-    """``config.verbose`` reports how many features were kept, per type."""
+    """``config["verbose"]`` reports how many features were kept, per type."""
     config = make_config(measures, filters, verbose=True)
     BaseSelector(n_best_features=2, features=features_object, config=config).fit(X, y)
 

@@ -1,9 +1,4 @@
-"""Tool to build optimized buckets out of Quantitative and Qualitative features
-for multiclass classification tasks.
-"""
-
 from collections.abc import Iterable
-from dataclasses import replace
 from typing import Any, Self, overload
 
 import pandas as pd
@@ -52,7 +47,7 @@ class OneVsRestCarver(BinaryCarver):
         )
 
         # multiclass cannot copy inplace
-        if not self.config.copy:
+        if not self.config["copy"]:
             print("WARNING: can't set copy=False for OneVsRestCarver (no inplace DataFrame.assign).")
 
     def _prepare_samples(self, samples: Samples) -> Samples:
@@ -94,7 +89,7 @@ class OneVsRestCarver(BinaryCarver):
 
         # iterating over each class minus one
         for n, y_class in enumerate(y_classes):
-            if self.config.verbose:
+            if self.config["verbose"]:
                 print(f"\n---------\n[{self.__name__}] Fit y={y_class} ({n + 1}/{len(y_classes)})\n------")
 
             train_y_class = get_one_vs_rest(samples.train.y, y_class)
@@ -103,16 +98,14 @@ class OneVsRestCarver(BinaryCarver):
             class_features = Features.from_list(self.features.get_version_group(y_class))
 
             # spawn a BinaryCarver per class; copy X so each carver sees clean raw columns.
-            # Each child rebuilds its own evaluator from the same class + max_n_mod, so
-            # runtime state stays isolated per class fit.
-            # fresh evaluator instance per class fit so runtime state (samples,
-            # _feature) doesn't leak across iterations.
+            # Each child works on its own copy of the evaluator: same settings, and runtime
+            # state (samples, _feature) doesn't leak across iterations.
             binary_carver = BinaryCarver(
                 features=class_features,
                 min_freq=self.min_freq,
                 max_n_mod=self.max_n_mod,
-                combination_evaluator=type(self.combination_evaluator)(),
-                config=replace(self.config, copy=True),
+                combination_evaluator=self.combination_evaluator,
+                config={**self.config, "copy": True},
             )
 
             binary_carver.fit_transform(
@@ -135,8 +128,9 @@ class OneVsRestCarver(BinaryCarver):
             kept_features = binary_carver.features.versions
             kept_features += [feature.version for feature in self.features if feature.version_tag != y_class]
             self.features.keep(kept_features)
+            self.dropped_features.extend(binary_carver.dropped_features)
 
-            if self.config.verbose:
+            if self.config["verbose"]:
                 print("---------\n")
 
         # re-init BaseDiscretizer state to reflect the final multiclass features,

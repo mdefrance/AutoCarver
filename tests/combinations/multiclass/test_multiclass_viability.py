@@ -99,7 +99,7 @@ def test_target_rate_compute_uses_fixed_train_axis_for_dev_groupings():
     )
     evaluator = TschuprowtMulticlassCombinations()
     evaluator.feature = feature
-    evaluator.target_rate.fit_axis(train_xagg)
+    evaluator.target_rate.fit_reference(train_xagg)
     axis_after_train = evaluator.target_rate.axis
 
     dev_like = pd.DataFrame({1: [7, 70], 2: [10, 10], 3: [70, 7]}, index=["g0", "g1"])
@@ -111,7 +111,7 @@ def test_target_rate_compute_uses_fixed_train_axis_for_dev_groupings():
 
 
 def test_target_rate_axis_not_set_raises():
-    """Calling target_rate.compute before fit_axis raises (no silent default axis)."""
+    """Calling target_rate.compute before fit_reference raises (no silent default axis)."""
     evaluator = TschuprowtMulticlassCombinations()
     xagg = pd.DataFrame({1: [1, 2], 2: [3, 4], 3: [5, 6]}, index=["a", "b"])
     with pytest.raises(RuntimeError, match="CA axis is not fit"):

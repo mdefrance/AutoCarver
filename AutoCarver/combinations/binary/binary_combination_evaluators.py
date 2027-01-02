@@ -1,20 +1,16 @@
 """Module for binary combination evaluators."""
 
 from abc import ABC
+from collections.abc import Iterator
 
 import numpy as np
 import pandas as pd
 from scipy.stats import chi2_contingency
 
 from AutoCarver.combinations.binary.binary_target_rates import BinaryTargetRate, OddsRatio, TargetMean, Woe
+from AutoCarver.combinations.utils.bic import BicCombinationEvaluator
 from AutoCarver.combinations.utils.combination_evaluator import AggregatedSample, CombinationEvaluator
-from AutoCarver.combinations.utils.combinations import combination_formatter
-from AutoCarver.combinations.utils.dp import (
-    build_group_assignment,
-    score_nan_variants,
-    splits_to_combination,
-    top_k_partitions,
-)
+from AutoCarver.combinations.utils.dp import Partition, build_group_assignment, chi2_partitions
 from AutoCarver.combinations.utils.target_rate import TargetRate
 from AutoCarver.features import GroupedList
 from AutoCarver.stats.chi2 import cramerv_tschuprowt
@@ -51,8 +47,8 @@ class BinaryCombinationEvaluator(CombinationEvaluator[pd.DataFrame], ABC):
 
         Used for the raw (one-shot) distribution. The hot per-combination loop
         goes through :meth:`_compute_associations`, which evaluates the same
-        Pearson :math:`\\chi^2` in closed form (with Yates correction for 2×2
-        tables, matching ``scipy.stats.chi2_contingency``) so the per-modality
+        Pearson :math:`\\chi^2` in closed form (no Yates correction, matching
+        ``scipy.stats.chi2_contingency(..., correction=False)``) so the per-modality
         crosstab does not have to be rebuilt + handed to scipy on every
         combination.
 
@@ -73,20 +69,11 @@ class BinaryCombinationEvaluator(CombinationEvaluator[pd.DataFrame], ABC):
         n_mod_x = xagg.shape[0]
 
         # Chi2 statistic
-        chi2 = chi2_contingency(xagg.values + tol)[0]
+        chi2 = chi2_contingency(xagg.values + tol, correction=False)[0]
 
-        # Cramér's V
-        cramerv = np.sqrt(chi2 / n_obs)
-        if pd.notna(cramerv):
-            cramerv = round(cramerv / tol) * tol
-
-        # Tschuprow's T (undefined for a single modality: avoids a divide-by-zero)
-        if n_mod_x <= 1:
-            tschuprowt = np.nan
-        else:
-            tschuprowt = cramerv / np.sqrt(np.sqrt(n_mod_x - 1))
-            if pd.notna(tschuprowt):
-                tschuprowt = round(tschuprowt / tol) * tol
+        # bias-corrected Cramér's V and Tschuprow's T (NaN for a single modality)
+        total = float(xagg.values.sum()) if n_obs is None else float(n_obs)
+        cramerv, tschuprowt = cramerv_tschuprowt(chi2, total, n_mod_x, 2, tol=tol)
 
         return {"cramerv": cramerv, "tschuprowt": tschuprowt}
 
@@ -155,7 +142,7 @@ class BinaryCombinationEvaluator(CombinationEvaluator[pd.DataFrame], ABC):
 
         # fixing the train class ratio (woe) from the full raw train crosstab — NaN row
         # included — before any combination (train or dev) is scored against it
-        self.target_rate.fit_reference(self.samples.train.xagg)  # type: ignore
+        self._fit_target_rate()
 
         if self.feature.has_nan:
             if self.feature.dropna:
@@ -193,7 +180,7 @@ class BinaryCombinationEvaluator(CombinationEvaluator[pd.DataFrame], ABC):
 
         # Progressive top-K with ×4 growth (shared driver). See docstring.
         viable = self._search_escalating(
-            lambda top_k: _top_k_partitions_chi2_dp(
+            lambda top_k: _chi2_partitions(
                 n0_per_mod,
                 n1_per_mod,
                 max_n_mod=self.max_n_mod,
@@ -254,60 +241,31 @@ class BinaryCombinationEvaluator(CombinationEvaluator[pd.DataFrame], ABC):
         # Full per-modality (n0, n1) — nan row is in xagg because
         # _apply_best_combination on the non-nan winner rebuilt it from raw.
         raw_xagg = self.samples.train.xagg
-        n0_per_mod = raw_xagg.iloc[:, 0].to_numpy(dtype=float)
-        n1_per_mod = raw_xagg.iloc[:, 1].to_numpy(dtype=float)
-        n_obs = float(n0_per_mod.sum() + n1_per_mod.sum())
-        mod_to_pos: dict = {m: i for i, m in enumerate(raw_xagg.index)}
-        n_mod = len(mod_to_pos)
-        tol = 1e-10
-
-        # Non-nan subset, aligned to raw_labels order, for the base DP.
         non_nan_index = list(raw_labels)
-        n0_non_nan = np.fromiter(
-            (n0_per_mod[mod_to_pos[m]] for m in non_nan_index),
-            dtype=float,
-            count=len(non_nan_index),
-        )
-        n1_non_nan = np.fromiter(
-            (n1_per_mod[mod_to_pos[m]] for m in non_nan_index),
-            dtype=float,
-            count=len(non_nan_index),
-        )
+        table = raw_xagg.reindex([*non_nan_index, nan_label]).to_numpy(dtype=float)
+        n_obs, tol = float(table.sum()), 1e-10
 
-        def _run_round(top_k: int) -> tuple[list[dict], int]:
-            base_partitions = _top_k_partitions_chi2_dp(
-                n0_non_nan,
-                n1_non_nan,
+        def score_groups(tables: np.ndarray) -> list[dict]:
+            metrics = []
+            for chi2 in _chi2_pearson_batch(tables + tol).tolist():
+                cramerv, tschuprowt = cramerv_tschuprowt(chi2, n_obs, tables.shape[1], 2, tol=tol)
+                metrics.append({"cramerv": cramerv, "tschuprowt": tschuprowt})
+            return metrics
+
+        viable = self._search_nan_fanout(
+            lambda top_k: _chi2_partitions(
+                table[:-1, 0],
+                table[:-1, 1],
                 max_n_mod=self.max_n_mod,
                 raw_index=non_nan_index,
                 sort_by=self.sort_by,
                 top_k=top_k,
                 tol=tol,
-            )
-
-            def _scorer(index_to_groupby: dict) -> dict:
-                cv, tt = _chi2_assoc_for_combination(
-                    n0_per_mod=n0_per_mod,
-                    n1_per_mod=n1_per_mod,
-                    n_obs=n_obs,
-                    mod_to_pos=mod_to_pos,
-                    n_mod=n_mod,
-                    index_to_groupby=index_to_groupby,
-                    tol=tol,
-                )
-                return {"cramerv": cv, "tschuprowt": tt}
-
-            scored = score_nan_variants(
-                base_partitions=base_partitions,
-                nan_label=nan_label,
-                raw_labels=non_nan_index,
-                max_n_mod=self.max_n_mod,
-                scorer=_scorer,
-                sort_by=self.sort_by,
-            )
-            return scored, len(base_partitions)
-
-        viable = self._search_escalating_nan(_run_round)
+            ),
+            non_nan_index,
+            score_groups,
+            table,
+        )
         self._apply_best_combination(viable)
         return viable
 
@@ -317,8 +275,8 @@ class TschuprowtCombinations(BinaryCombinationEvaluator):
 
     Search uses :ref:`progressive top-K interval DP <DPChi2>` over the
     closed-form Pearson :math:`\\chi^2` decomposition (per-k DP with constant
-    column marginals, Yates correction iff ``k == 2``). Statistically equivalent
-    to :func:`scipy.stats.chi2_contingency` — bit-exact agreement pinned by
+    column marginals, no Yates correction). Statistically equivalent to
+    :func:`scipy.stats.chi2_contingency` with ``correction=False`` — bit-exact agreement pinned by
     parity tests.
     """
 
@@ -336,9 +294,28 @@ class CramervCombinations(BinaryCombinationEvaluator):
     sort_by = "cramerv"
 
 
+class BicCombinations(BicCombinationEvaluator, BinaryCombinationEvaluator):
+    """BIC based combination evaluation toolkit for a binary target.
+
+    See :ref:`BicCombinations`. Not advised when the rare class has fewer than about
+    200 observations: groups almost empty of it may be kept.
+    """
+
+    def _fit_target_rate(self) -> None:
+        self.target_rate.fit_reference(self.samples.train.raw)  # type: ignore
+
+
 # ---------------------------------------------------------------------------
 # Closed-form chi^2 helpers (binary / 2-column contingency tables)
 # ---------------------------------------------------------------------------
+
+
+def _chi2_pearson_batch(observed: np.ndarray) -> np.ndarray:
+    """Pearson chi² of each ``(n_groups, 2)`` table of a batch, as :func:`~AutoCarver.stats.chi2.pearson_chi2`."""
+    flat = (len(observed), -1)
+    totals = observed.reshape(flat).sum(axis=1)[:, None, None]
+    expected = observed.sum(axis=2, keepdims=True) * observed.sum(axis=1, keepdims=True) / totals
+    return ((observed - expected) ** 2 / expected).reshape(flat).sum(axis=1)
 
 
 def _chi2_assoc_for_combination(
@@ -377,7 +354,7 @@ def _chi2_assoc_for_combination(
     return cramerv_tschuprowt(chi2, n_obs, n_groups, 2, tol=tol)
 
 
-def _top_k_partitions_chi2_dp(  # noqa: C901
+def _chi2_partitions(
     n0_per_mod: np.ndarray,
     n1_per_mod: np.ndarray,
     *,
@@ -386,104 +363,17 @@ def _top_k_partitions_chi2_dp(  # noqa: C901
     sort_by: str = "tschuprowt",
     top_k: int = 1000,
     tol: float = 1e-10,
-) -> list[dict]:
-    """Top-K consecutive-segmentation partitions ranked by a chi²-derived metric.
+) -> Iterator[Partition]:
+    """Top-K consecutive partitions ranked by a chi²-derived metric, found as they are asked for.
 
-    Binary analogue of
-    :func:`AutoCarver.combinations.continuous.continuous_combination_evaluators._top_k_partitions_kruskal_dp`.
-
-    The per-segment chi² cell contribution
-
-    .. math::
-
-        c_g = (n_{0,g} + \\tau - E_{0,g})^2 / E_{0,g}
-              + (n_{1,g} + \\tau - E_{1,g})^2 / E_{1,g}
-
-    (with Yates correction iff the combination has exactly 2 groups) is
-    additive across groups **given a fixed number of groups k**: the column
-    marginals ``C[c] = N_c + k·τ`` and total ``N = N₀ + N₁ + 2k·τ`` depend
-    only on ``k``, not on the split positions. So we run a separate interval-DP
-    per ``k ∈ [2, K]`` and merge.
-
-    Returns a list of ``{combination, index_to_groupby, cramerv, tschuprowt}``
-    sorted by ``sort_by`` desc — mirrors the yield shape of
-    :meth:`_compute_associations` so it drops into the streaming pipeline.
-
-    Complexity: O(K² · n_mod² · top_k · log top_k). Independent of the
-    combination count (about 3.9 M at ``n_mod=40, max_n_mod=7``).
-
-    Edge cases (mirror :func:`_chi2_assoc_for_combination`):
-
-    * ``max_n_mod < 2`` or ``n_mod < 2``: returns ``[]``.
-    * ``sort_by`` must be ``"cramerv"`` or ``"tschuprowt"``.
+    See :func:`~AutoCarver.combinations.utils.dp.chi2_partitions`. No Yates correction, even with
+    2 groups. Empty when ``max_n_mod < 2`` or with a single modality.
     """
-    if sort_by not in ("cramerv", "tschuprowt"):
-        raise ValueError(f"sort_by must be 'cramerv' or 'tschuprowt', got {sort_by!r}")
+    table = np.column_stack([n0_per_mod, n1_per_mod]).astype(float)
+    keep = np.arange(len(raw_index))
+    return chi2_partitions(table, raw_index, keep, max_n_mod=max_n_mod, sort_by=sort_by, top_k=top_k, tol=tol)
 
-    n_mod = len(raw_index)
-    K = min(max_n_mod, n_mod)
-    if K < 2:
-        return []
 
-    n0_prefix = np.concatenate([[0.0], np.cumsum(n0_per_mod.astype(np.float64))])
-    n1_prefix = np.concatenate([[0.0], np.cumsum(n1_per_mod.astype(np.float64))])
-    N0_total = float(n0_prefix[-1])
-    N1_total = float(n1_prefix[-1])
-    n_obs = N0_total + N1_total
-
-    # Collected across all k: (sort_key, cramerv_q, tschuprowt_q, splits)
-    all_entries: list[tuple[float, float, float, tuple[int, ...]]] = []
-
-    for k_groups in range(2, K + 1):
-        C0 = N0_total + k_groups * tol
-        C1 = N1_total + k_groups * tol
-        N_with_tol = N0_total + N1_total + 2.0 * k_groups * tol
-        yates = k_groups == 2
-
-        def seg_cost(
-            i: int, j: int, _C0: float = C0, _C1: float = C1, _N: float = N_with_tol, _yates: bool = yates
-        ) -> float:
-            obs0 = (n0_prefix[j] - n0_prefix[i]) + tol
-            obs1 = (n1_prefix[j] - n1_prefix[i]) + tol
-            R = obs0 + obs1
-            E0 = R * _C0 / _N
-            E1 = R * _C1 / _N
-            if _yates:
-                d0 = E0 - obs0
-                d1 = E1 - obs1
-                obs0 = obs0 + (1.0 if d0 > 0 else (-1.0 if d0 < 0 else 0.0)) * min(0.5, abs(d0))
-                obs1 = obs1 + (1.0 if d1 > 0 else (-1.0 if d1 < 0 else 0.0)) * min(0.5, abs(d1))
-            return (obs0 - E0) ** 2 / E0 + (obs1 - E1) ** 2 / E1
-
-        # Only the final row (k == k_groups) is used: rebuilding the DP per k_groups
-        # is required because C0/C1/N/yates depend on k_groups (see docstring).
-        entries = top_k_partitions(n_mod=n_mod, cap=k_groups, seg_cost=seg_cost, top_k=top_k, maximize=True)
-
-        # Translate chi² → cramerv (quantised) → tschuprowt (quantised). Matches
-        # :func:`_chi2_assoc_for_combination` cell-for-cell.
-        denom = (k_groups - 1) ** 0.25  # k_groups ≥ 2 here, so denom > 0
-        for k, chi2, splits in entries:
-            if k != k_groups:
-                continue
-            cramerv_raw = (chi2 / n_obs) ** 0.5
-            cramerv_q = round(cramerv_raw / tol) * tol
-            tt_raw = cramerv_q / denom
-            tt_q = round(tt_raw / tol) * tol
-            sort_key = tt_q if sort_by == "tschuprowt" else cramerv_q
-            all_entries.append((sort_key, cramerv_q, tt_q, splits))
-
-    all_entries.sort(key=lambda x: x[0], reverse=True)
-    all_entries = all_entries[:top_k]
-
-    out: list[dict] = []
-    for _, cv, tt, splits in all_entries:
-        combination = splits_to_combination(splits, raw_index)
-        out.append(
-            {
-                "combination": combination,
-                "index_to_groupby": combination_formatter(combination),
-                "cramerv": float(cv),
-                "tschuprowt": float(tt),
-            }
-        )
-    return out
+def _top_k_partitions_chi2_dp(n0_per_mod: np.ndarray, n1_per_mod: np.ndarray, **kwargs) -> list[dict]:
+    """:func:`_chi2_partitions` as a list of ``{combination, index_to_groupby, cramerv, tschuprowt}``."""
+    return [partition.to_dict() for partition in _chi2_partitions(n0_per_mod, n1_per_mod, **kwargs)]

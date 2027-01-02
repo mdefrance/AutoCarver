@@ -1,15 +1,17 @@
 """Set of tests for continuous_carver module."""
 
+import pickle
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from pytest import FixtureRequest, fixture, raises
+from pytest import FixtureRequest, fixture, mark, raises
 
 from AutoCarver import ContinuousCarver
 from AutoCarver.carvers.continuous_carver import get_target_values_by_modality
 from AutoCarver.carvers.utils.base_carver import Sample, Samples
 from AutoCarver.combinations import (
+    BicContinuousCombinations,
     CombinationEvaluator,
     CramervCombinations,
     KruskalCombinations,
@@ -18,6 +20,8 @@ from AutoCarver.combinations import (
 from AutoCarver.config import Constants
 from AutoCarver.discretizers import ProcessingConfig
 from AutoCarver.features import Features, OrdinalFeature
+
+pytestmark = mark.usefixtures("without_signal_test")
 
 
 def test_get_target_values_by_modality_basic():
@@ -67,8 +71,13 @@ def test_get_target_values_by_modality_extra_labels():
 
 @fixture(params=[KruskalCombinations])
 def evaluator(request: FixtureRequest) -> CombinationEvaluator:
-    """Evaluator instance fixture, passed as combination_evaluator to the carver."""
-    return request.param()
+    """Evaluator instance fixture, passed as combination_evaluator to the carver.
+
+    The target is not capped: at least one value is capped on each side, half of a 4-row sample.
+    """
+    evaluator = request.param()
+    evaluator._limits = lambda y: (-np.inf, np.inf)
+    return evaluator
 
 
 def test_continuous_carver_initialization():
@@ -83,8 +92,8 @@ def test_continuous_carver_initialization():
     assert carver.min_freq == min_freq
     assert carver.features.versions == features.versions
     assert carver.features is not features  # carver works on its own copy
-    assert carver.config.dropna is True
-    assert isinstance(carver.combination_evaluator, KruskalCombinations)
+    assert carver.config["dropna"] is True
+    assert isinstance(carver.combination_evaluator, BicContinuousCombinations)
     assert carver.max_n_mod == 5
 
     max_n_mod = 8
@@ -735,9 +744,9 @@ def test_continuous_carver_save_load(tmp_path, evaluator: CombinationEvaluator):
     for feature in carver.features:
         assert feature in loaded_carver.features
         assert feature.content == loaded_carver.features[feature.name].content
-    assert carver.config.dropna == loaded_carver.config.dropna
-    assert carver.config.verbose == loaded_carver.config.verbose
-    assert carver.config.copy == loaded_carver.config.copy
+    assert carver.config["dropna"] == loaded_carver.config["dropna"]
+    assert carver.config["verbose"] == loaded_carver.config["verbose"]
+    assert carver.config["copy"] == loaded_carver.config["copy"]
     assert carver.combination_evaluator.__class__ == loaded_carver.combination_evaluator.__class__
     assert carver.max_n_mod == loaded_carver.max_n_mod
     assert carver.combination_evaluator.sort_by == loaded_carver.combination_evaluator.sort_by
@@ -1113,3 +1122,20 @@ def test_continuous_carver_single_non_nan_modality_with_dev(evaluator: Combinati
     transformed = carver.transform(X)["feature"]
     assert transformed.isna().equals(X["feature"].isna())
     assert transformed.dropna().nunique() == 1
+
+
+@mark.parametrize("dtype", [int, float, "int32", "float32", bool])
+def test_target_values_are_lists_that_numpy_reads_the_same_way(dtype):
+    y = pd.Series([3, 1, 2, 0, 5, 4], dtype=dtype)
+    X = pd.DataFrame({"feature": ["a", "b", "a", "b", "a", "a"]})
+    feature = OrdinalFeature("feature", ["a", "b"])
+    result = get_target_values_by_modality(X, y, feature)
+    for modality, values in result.items():
+        plain = y[X["feature"] == modality].tolist()
+        assert isinstance(values, list) and values == plain
+        assert np.asarray(values).dtype == np.asarray(plain).dtype
+        assert np.std(values) == np.std(plain)
+        assert values + [1] == plain + [1]
+        assert type(pickle.loads(pickle.dumps(values))) is list
+        values.append(values[0])
+        assert np.asarray(values).tolist() == plain + plain[:1]

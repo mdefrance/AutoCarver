@@ -1,6 +1,7 @@
 """This module contains the ordinal combinations module."""
 
 from AutoCarver.combinations.ordinal.ordinal_combination_evaluators import (
+    BicOrdinalCombinations,
     KendallTauBCombinations,
     KendallTauCCombinations,
     OrdinalCombinationEvaluator,
@@ -12,4 +13,5 @@ __all__ = [
     "KendallTauCCombinations",
     "KendallTauBCombinations",
     "SomersDCombinations",
+    "BicOrdinalCombinations",
 ]

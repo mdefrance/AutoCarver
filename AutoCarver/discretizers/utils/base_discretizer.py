@@ -1,14 +1,10 @@
-"""Base tools to build simple buckets out of Quantitative and Qualitative features
-for a binary classification model.
-"""
-
+import inspect
 import json
 from abc import ABC
 from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Self
+from typing import Any, Self, TypedDict
 
 import numpy as np
 import pandas as pd
@@ -16,12 +12,21 @@ from sklearn.base import BaseEstimator, TransformerMixin
 from sklearn.utils.validation import check_is_fitted
 
 from AutoCarver.features import BaseFeature, Features, NestedFeature
-from AutoCarver.utils import extend_docstring
+from AutoCarver.features.utils.base_feature import make_fillable
+from AutoCarver.utils import extend_docstring, fill_config
 
 
-@dataclass
-class ProcessingConfig:
+class ProcessingConfig(TypedDict, total=False):
     """Behavioral configuration applied to a :class:`BaseDiscretizer`.
+
+    A typed dictionary: pass a plain ``dict`` or call the class, both give the same
+    value and every key is optional (unset keys take their default)::
+
+        BinaryCarver(features, config={"n_jobs": 4, "min_freq_alpha": 0.01})
+        BinaryCarver(features, config=ProcessingConfig(n_jobs=4, min_freq_alpha=0.01))
+
+    Fitted objects store the resolved configuration, every key set, and read it
+    as ``carver.config["n_jobs"]``. Unknown keys raise a ``TypeError``.
 
     Carries cross-cutting toggles that propagate unchanged to sub-discretizers.
     Pure domain values (``min_freq``, ``combinations`` …) remain explicit
@@ -45,13 +50,10 @@ class ProcessingConfig:
     on hundreds-to-thousands of features (pool startup + pickle overhead
     dominate below that).
 
-    ``ordinal_encoding`` and ``dropna`` default to ``None`` meaning *use the
-    context default*: discretizers leave them ``False``, carvers turn them
-    ``True`` (group ``nan``, ordinal-encode for downstream sklearn estimators).
-    They are resolved to a concrete ``bool`` in :meth:`BaseDiscretizer.__init__`.
-    Leaving them ``None`` is what lets a partial config (e.g.
-    ``ProcessingConfig(verbose=True)``) toggle one field without silently
-    flipping the carver-friendly defaults — set them explicitly to override.
+    ``ordinal_encoding`` and ``dropna`` default to ``False`` in discretizers and to
+    ``True`` in carvers (group ``nan``, ordinal-encode for downstream sklearn
+    estimators). Leave them out to keep that default: a partial config (e.g.
+    ``{"verbose": True}``) changes only the keys it holds.
 
     ``y_level_scores`` is a ``{target level: score}`` scale the qualitative
     pre-sort maps ``y`` through before computing per-modality target means
@@ -73,22 +75,38 @@ class ProcessingConfig:
     ``True`` grows the tested-combination budget (×4 per round) and retries
     until a robust combination is found or the DP is exhausted; ``False``
     (default) stops at the initial batch and warns on that first fail.
+
+    ``signal_alpha`` is the level of the test carvers run on each feature before
+    searching its groupings (see :ref:`SignalTest`): a feature whose best possible
+    grouping does no better than on shuffled targets is dropped. ``0.05`` (default)
+    keeps about 5% of pure-noise features before the other tests; raise it on small
+    samples to keep weaker signals, set it to ``None`` to skip the test.
     """
 
-    copy: bool = True
-    ordinal_encoding: bool | None = None
-    dropna: bool | None = None
-    verbose: bool = False
-    n_jobs: int = 1
-    min_freq_alpha: float = 0.05
-    y_level_scores: dict | None = None
-    rescue_rare: bool | None = None
-    dp_escalate: bool = False
+    copy: bool
+    ordinal_encoding: bool
+    dropna: bool
+    verbose: bool
+    n_jobs: int
+    min_freq_alpha: float
+    y_level_scores: dict | None
+    rescue_rare: bool
+    dp_escalate: bool
+    signal_alpha: float | None
 
 
-# Backward-compatible alias: this config was historically named ``DiscretizerConfig`` but is
-# shared by discretizers, carvers and selectors — the neutral ``ProcessingConfig`` is preferred.
-DiscretizerConfig = ProcessingConfig
+_DEFAULT_CONFIG: ProcessingConfig = {
+    "copy": True,
+    "ordinal_encoding": False,
+    "dropna": False,
+    "verbose": False,
+    "n_jobs": 1,
+    "min_freq_alpha": 0.05,
+    "y_level_scores": None,
+    "rescue_rare": False,
+    "dp_escalate": False,
+    "signal_alpha": 0.05,
+}
 
 
 class Sample:
@@ -174,29 +192,52 @@ class BaseDiscretizer(ABC, BaseEstimator, TransformerMixin):
 
     __name__ = "BaseDiscretizer"
 
-    # context defaults for the ``None`` (unset) toggles of ProcessingConfig;
-    # BaseCarver overrides both to True.
-    _default_dropna: bool = False
-    _default_ordinal_encoding: bool = False
-    _default_rescue_rare: bool = False
+    # values of the options left out of ``config``; BaseCarver overrides some
+    _default_config: ProcessingConfig = _DEFAULT_CONFIG
+
+    # arguments of the constructor, as given
+    _init_params: dict[str, Any]
+
+    def __new__(cls, *args, **kwargs) -> Self:
+        """Keeps the arguments as given: :func:`sklearn.base.clone` needs them back untouched."""
+        instance = super().__new__(cls)
+        # partial: copy and pickle create the instance without arguments, then restore its state
+        bound = inspect.signature(cls.__init__).bind_partial(instance, *args, **kwargs)
+        bound.apply_defaults()
+        instance._init_params = {name: value for name, value in bound.arguments.items() if name != "self"}
+        return instance
+
+    def get_params(self, deep: bool = True) -> dict[str, Any]:
+        """Arguments of the constructor, as given (``deep`` is unused: none of them is an estimator)."""
+        _ = deep
+        return dict(self._init_params)
+
+    def set_params(self, **params) -> Self:
+        """Changes some arguments of the constructor. The instance goes back to its unfitted state."""
+        unknown = sorted(set(params) - set(self._init_params))
+        if unknown:
+            raise ValueError(f"[{self.__name__}] Invalid parameters {unknown}. Choose from: {list(self._init_params)}.")
+        self._init_params.update(params)
+        self.__init__(**self._init_params)
+        return self
 
     def __init__(
         self,
         features: "Features | Iterable[BaseFeature]",
-        *,
         min_freq: float | None = None,
+        *,
         config: ProcessingConfig | None = None,
     ) -> None:
         """
         Parameters
         ----------
 
-        features : Features
-            A set of :class:`Features` to be processed.
+        features : Features or list
+            Features to process, as :class:`Features` or as a list (e.g. ``features.categoricals``).
 
         min_freq : float
             Minimum frequency per modality. Tested via a Wilson upper bound at
-            significance :attr:`ProcessingConfig.min_freq_alpha` (see
+            significance ``config["min_freq_alpha"]`` (see
             :ref:`MinFreqViability`).
 
             * Features need at least one modality with frequency significantly
@@ -222,20 +263,9 @@ class BaseDiscretizer(ABC, BaseEstimator, TransformerMixin):
         else:
             self.features = Features.from_list(features)
 
-        config = config if config is not None else ProcessingConfig()
         # whether the user set rescue_rare themselves (the default-on carver case must not warn)
-        self._rescue_rare_is_explicit = config.rescue_rare is not None
-        # resolve context-dependent toggles: ``None`` means "use the context
-        # default" (False here, overridden to True by BaseCarver) so a partial
-        # config doesn't silently flip the unset fields.
-        self.config: ProcessingConfig = replace(
-            config,
-            dropna=self._default_dropna if config.dropna is None else config.dropna,
-            ordinal_encoding=(
-                self._default_ordinal_encoding if config.ordinal_encoding is None else config.ordinal_encoding
-            ),
-            rescue_rare=self._default_rescue_rare if config.rescue_rare is None else config.rescue_rare,
-        )
+        self._rescue_rare_is_explicit = config is not None and "rescue_rare" in config
+        self.config: ProcessingConfig = fill_config(config, self._default_config)
         self._min_freq = min_freq
 
         # set by subclasses; serialized for round-trip but not used by BaseDiscretizer itself
@@ -311,7 +341,7 @@ class BaseDiscretizer(ABC, BaseEstimator, TransformerMixin):
         if not isinstance(y, pd.Series):  # checking for y's type
             raise ValueError(f"[{self.__name__}] y must be a pandas.Series, passed {type(y)}")
 
-        if any(y.isna()):  # checking for nans in the target
+        if y.isna().any():  # checking for nans in the target
             raise ValueError(f"[{self.__name__}] y should not contain numpy.nan")
 
     def _prepare_X(self, X: pd.DataFrame) -> pd.DataFrame:
@@ -323,7 +353,7 @@ class BaseDiscretizer(ABC, BaseEstimator, TransformerMixin):
 
         # copying X
         x_copy = X
-        if self.config.copy:
+        if self.config["copy"]:
             x_copy = X.copy()
 
         # checking for input columns by feature name
@@ -385,7 +415,7 @@ class BaseDiscretizer(ABC, BaseEstimator, TransformerMixin):
                 self._prepare_y(sample.y)
 
                 # checking for matching indices
-                if not len(sample.y.index) == len(sample.X.index) or not all(sample.y.index == sample.X.index):
+                if not len(sample.y.index) == len(sample.X.index) or not (sample.y.index == sample.X.index).all():
                     raise ValueError(f"[{self.__name__}] X and y must have the same indices.")
 
         return sample
@@ -393,14 +423,11 @@ class BaseDiscretizer(ABC, BaseEstimator, TransformerMixin):
     def _fit_sub_discretizer(self, discretizer_cls, features, X: pd.DataFrame, y: pd.Series, **kwargs) -> None:
         """Fits a sub-discretizer over a subset of features, sharing this config with copy=False.
 
-        No-op when ``features`` is empty. ``features`` is passed positionally: the
-        sub-discretizer classes each take it under a different keyword
-        (``categoricals=``, ``ordinals=``, ``nesteds=``, ``qualitatives=``,
-        ``quantitatives=``), but all accept it as their first positional argument.
+        No-op when ``features`` is empty.
         """
         if len(features) == 0:
             return
-        discretizer_cls(features, min_freq=self.min_freq, config=replace(self.config, copy=False), **kwargs).fit(X, y)
+        discretizer_cls(features, min_freq=self.min_freq, config={**self.config, "copy": False}, **kwargs).fit(X, y)
 
     def _prepare_sample_and_fit(self, sample: Sample) -> Sample:
         """``BaseDiscretizer._prepare_sample`` + fitting features against it + filling up their nans.
@@ -451,7 +478,7 @@ class BaseDiscretizer(ABC, BaseEstimator, TransformerMixin):
             raise RuntimeError(f"[{self.__name__}] Features not fitted: {str(missing_features)}.")
 
         # setting features in ordinal encoding mode
-        self.features.ordinal_encoding = bool(self.config.ordinal_encoding)
+        self.features.ordinal_encoding = bool(self.config["ordinal_encoding"])
 
         # setting fitted as True to raise alerts
         self.is_fitted = True
@@ -483,17 +510,29 @@ class BaseDiscretizer(ABC, BaseEstimator, TransformerMixin):
         # converting datetime features to numeric timedeltas before any nan-filling
         sample.X = cast_datetime_features(self.features, sample.X)
 
-        # filling up nans for features that have some
-        sample.fillna(self.features)
-
         # resolving finest modalities of nested features seen only at transform: roll them up to a
         # known parent bucket (parent-aware) or to the default modality, so they don't trip
         # check_values below (see remap_nested_unseen)
-        if len(self.features.nested) > 0:
+        if any(_has_unseen(feature, sample.X[feature.version]) for feature in self.features.nested):
+            sample.fillna(self.features)
             sample.X = remap_nested_unseen(self.features.nested, sample.X)
 
+        # filling up nans of quantitative features, but for plain numbers: their nans are found as such,
+        # and a str placeholder would turn the whole column into python objects
+        for feature in self.features.quantitatives:
+            if feature.has_nan and feature.dropna and not _is_plain_number(sample.X[feature.version]):
+                sample.X[feature.version] = make_fillable(sample.X[feature.version]).fillna(feature.nan)
+
+        # qualitative columns are read once: everything below works on their distinct values
+        distinct = {
+            feature.version: _distinct(feature, sample.X[feature.version]) for feature in self.features.qualitatives
+        }
+
         # checking that all unique values in X are in features
-        self.features.check_values(sample.X)
+        self.features.check_values(
+            {feature.version: sample.X[feature.version] for feature in self.features.quantitatives}
+            | {version: values for version, (_, values) in distinct.items()}
+        )
 
         # transforming quantitative features
         if len(self.features.quantitatives) > 0:
@@ -501,83 +540,54 @@ class BaseDiscretizer(ABC, BaseEstimator, TransformerMixin):
 
         # transforming qualitative features
         if len(self.features.qualitatives) > 0:
-            sample = self._transform_qualitative(sample)
+            sample = self._transform_qualitative(sample, distinct)
 
-        # reinstating nans when not supposed to group them
-        return sample.unfillna(self.features)
+        # reinstating nans when they got a label but are not supposed to be grouped
+        if any(f.has_nan and not f.dropna and f.nan in f.label_per_value for f in self.features):
+            return sample.unfillna(self.features)
+        return sample.X
 
     def _transform_quantitative(self, sample: Sample) -> Sample:
         """Applies discretization to a DataFrame's Quantitative columns."""
         quantitatives = self.features.quantitatives
-        x_len = sample.shape[0]
 
-        # the per-feature transform is a vectorized searchsorted whose C internals release the GIL,
-        # so threads overlap the columns with zero pickling — unlike a process pool, whose per-column
+        # the per-feature transform is vectorized numpy whose C internals release the GIL, so threads
+        # overlap the columns with zero pickling — unlike a process pool, whose per-column
         # ship-and-return costs more than the compute (measured). ``n_jobs`` gates the width and stays
-        # 1 inside the carver's discretize workers, which keep the no-copy serial path below.
-        if self.config.n_jobs > 1 and len(quantitatives) > 1:
-            # threaded: hand each thread its own column copy (pandas 2.x has no copy-on-write) so the
-            # in-place nan-masking never races on the shared frame.
-            def _one(feature: BaseFeature) -> tuple[str, np.ndarray]:
-                return transform_quantitative_feature(feature, sample.X[feature.version].copy(), x_len)
+        # 1 inside the carver's discretize workers.
+        def _one(feature: BaseFeature) -> tuple[str, np.ndarray | pd.api.extensions.ExtensionArray]:
+            return transform_quantitative_feature(feature, sample.X[feature.version])
 
-            with ThreadPoolExecutor(max_workers=self.config.n_jobs) as executor:
+        if self.config["n_jobs"] > 1 and len(quantitatives) > 1:
+            with ThreadPoolExecutor(max_workers=self.config["n_jobs"]) as executor:
                 transformed = list(executor.map(_one, quantitatives))
         else:
-            transformed = [
-                transform_quantitative_feature(feature, sample.X[feature.version], x_len) for feature in quantitatives
-            ]
+            transformed = [_one(feature) for feature in quantitatives]
 
-        # unpacking transformed series — infer_objects restores numeric dtype for ordinal-encoded
-        # labels (the per-feature arrays are object dtype); string interval labels stay object,
-        # matching the inference the previous list-of-lists path got for free.
-        sample.X[[feature for feature, _ in transformed]] = pd.DataFrame(
-            dict(transformed), index=sample.index
-        ).infer_objects()
+        for version, column in transformed:
+            sample.X[version] = column
 
         return sample
 
-    def _transform_qualitative(self, sample: Sample) -> Sample:
-        """Applies discretization to a DataFrame's Qualitative columns."""
-        # list of qualitative features
-        qualitatives = self.features.qualitatives
-
-        # replacing values for there corresponding label — per-column ``map`` is far faster than a
-        # dict-of-dict ``DataFrame.replace`` on a wide frame. Unmapped values are restored to match
-        # ``replace``'s leave-untouched semantics, but only when some value is actually unmapped (the
-        # common case is full coverage, which skips the whole-column alignment pass).
-        #
-        # ``where`` rather than ``fillna``: on an object column ``fillna`` silently downcasts the
-        # result, which pandas 2.2 deprecated (a FutureWarning per column, per worker) and pandas 3
-        # drops. ``where`` fills the same positions with the same values and never downcasts, so it
-        # is both quiet today and stable across that change. Nothing here wanted the downcast --
-        # ordinal-encoded columns are cast to numeric explicitly just below.
-        #
-        # When nans are not dropped, an unmapped ``feature.nan`` (a custom sentinel such as
-        # ``"missing"``) is not restored: it is left as NaN, like a real NaN, instead of breaking the
-        # numeric cast (``unfillna`` would have turned it into NaN anyway).
-        for feature in qualitatives:
-            col = sample.X[feature.version]
-            mapped = col.map(feature.label_per_value)
-            if mapped.isna().any():
-                use_mapped = mapped.notna()
-                if feature.has_nan and not feature.dropna:
-                    use_mapped |= col == feature.nan
-                mapped = mapped.where(use_mapped, col)
-            sample.X[feature.version] = mapped
-
-        # ordinal_encoding produces integer labels, but the in-place ``replace`` above keeps the
-        # column's original object dtype. Cast those columns to numeric so downstream estimators
-        # (e.g. XGBoost) accept them, matching the numeric dtype quantitatives get from np.select.
-        encoded = [feature.version for feature in qualitatives if feature.ordinal_encoding]
-        if encoded:
-            sample.X[encoded] = sample.X[encoded].apply(pd.to_numeric)
+    def _transform_qualitative(
+        self, sample: Sample, distinct: dict[str, tuple[np.ndarray, pd.Series]] | None = None
+    ) -> Sample:
+        """Applies discretization to a DataFrame's Qualitative columns, whose :func:`_distinct` values may be given."""
+        for feature in self.features.qualitatives:
+            given = sample.X[feature.version]
+            codes, values = _distinct(feature, given) if distinct is None else distinct[feature.version]
+            labels = _label_distinct(feature, values)
+            column = labels.array.take(codes)
+            # nans that are kept stay as given (e.g. ``None``): distinct values only hold ``numpy.nan``
+            if labels.dtype == object and values.isna().any():
+                column = pd.Series(column).where(values.notna().to_numpy()[codes], given.array).array
+            sample.X[feature.version] = column
 
         return sample
 
     def _log_if_verbose(self, prefix: str = " -") -> None:
         """prints logs if requested"""
-        if self.config.verbose:
+        if self.config["verbose"]:
             print(f"{prefix} [{self.__name__}] Fit {str(self.features)}")
 
     def to_json(self, light_mode: bool = False) -> dict:
@@ -600,21 +610,22 @@ class BaseDiscretizer(ABC, BaseEstimator, TransformerMixin):
             "min_freq": self._min_freq,
             "is_fitted": self.is_fitted,
             "config": {
-                "dropna": self.config.dropna,
-                "n_jobs": self.config.n_jobs,
-                "verbose": self.config.verbose,
-                "ordinal_encoding": self.config.ordinal_encoding,
-                "copy": self.config.copy,
-                "min_freq_alpha": self.config.min_freq_alpha,
-                "rescue_rare": self.config.rescue_rare,
-                "dp_escalate": self.config.dp_escalate,
+                "dropna": self.config["dropna"],
+                "n_jobs": self.config["n_jobs"],
+                "verbose": self.config["verbose"],
+                "ordinal_encoding": self.config["ordinal_encoding"],
+                "copy": self.config["copy"],
+                "min_freq_alpha": self.config["min_freq_alpha"],
+                "rescue_rare": self.config["rescue_rare"],
+                "dp_escalate": self.config["dp_escalate"],
+                "signal_alpha": self.config["signal_alpha"],
                 # list of pairs: JSON would stringify int keys; levels may be numpy scalars
                 "y_level_scores": (
                     None
-                    if self.config.y_level_scores is None
+                    if self.config["y_level_scores"] is None
                     else [
                         [level.item() if hasattr(level, "item") else level, float(score)]
-                        for level, score in self.config.y_level_scores.items()
+                        for level, score in self.config["y_level_scores"].items()
                     ]
                 ),
             },
@@ -763,59 +774,96 @@ def cast_datetime_features(features: Features, X: pd.DataFrame) -> pd.DataFrame:
     return X
 
 
-def transform_quantitative_feature(feature: BaseFeature, df_feature: pd.Series, x_len: int) -> tuple[str, np.ndarray]:
-    """Transforms a quantitative feature"""
-    del x_len  # kept for call-signature compatibility; searchsorted no longer needs it
+def _is_plain_number(column: pd.Series) -> bool:
+    """Whether a column is stored as numpy numbers"""
+    return isinstance(column.dtype, np.dtype) and column.dtype.kind in "iuf"
 
-    # keeping track of original index
-    raw_index = df_feature.index
+
+def _has_unseen(feature: NestedFeature, column: pd.Series) -> bool:
+    """Whether a nested feature's column holds values never seen at fit"""
+    unknown = [value for value in pd.unique(column) if value not in feature.label_per_value]
+    return any(pd.notna(value) and value != feature.nan for value in unknown)
+
+
+def _distinct(feature: BaseFeature, column: pd.Series) -> tuple[np.ndarray, pd.Series]:
+    """Position of each row's value among the distinct ones, and those, nans filled when they are grouped"""
+    codes, values = pd.factorize(column, use_na_sentinel=False)
+    values = pd.Series(values, dtype=column.dtype)
+    if feature.has_nan and feature.dropna:
+        values = make_fillable(values).fillna(feature.nan)
+    return codes, values
+
+
+def _label_distinct(feature: BaseFeature, values: pd.Series) -> pd.Series:
+    """Label of each distinct value of a qualitative feature"""
+    # position of each value's label. Same result as ``values.map``, without its cost on few values
+    positions = {value: i for i, value in enumerate(feature.label_per_value)}
+    found = [positions.get(value, -1) for value in values]
+    if found and -1 not in found:
+        labels = pd.Series(list(feature.label_per_value.values())).take(found).reset_index(drop=True)
+    else:
+        labels = values.map(feature.label_per_value)
+
+        # values without a label are left untouched. ``where`` rather than ``fillna``, which downcasts
+        # object columns.
+        #
+        # When nans are not dropped, ``feature.nan`` (a custom sentinel such as ``"missing"``) is not
+        # restored: it is left as NaN, like a real NaN, instead of breaking the numeric cast.
+        restored = labels.isna()
+        if feature.has_nan and not feature.dropna:
+            restored &= values != feature.nan
+        if restored.any():
+            labels = labels.where(~restored, values)
+
+    # numeric dtype for integer labels, so that downstream estimators (e.g. XGBoost) accept them
+    return pd.to_numeric(labels) if feature.ordinal_encoding else labels
+
+
+def transform_quantitative_feature(
+    feature: BaseFeature, df_feature: pd.Series
+) -> tuple[str, np.ndarray | pd.api.extensions.ExtensionArray]:
+    """Transforms a quantitative feature"""
+    column = df_feature
 
     # identifying nans
-    feature_nans = (df_feature == feature.nan) | df_feature.isna()
-
-    # converting nans to there corresponding quantile (if it was grouped to a quantile)
-    if any(feature_nans):
-        # quantile with which nans have been grouped
-        nan_group = feature.values.get_group(feature.nan)
-
-        # checking that nans have been grouped to a quantile
-        if nan_group == feature.nan:
-            nan_group = np.nan
-
-        # converting to quantile value if grouped else keeping np.nan
-        df_feature.mask(feature_nans, nan_group, inplace=True)
+    is_number = _is_plain_number(column)
+    nans = column.isna().to_numpy()
+    if not is_number:
+        nans = nans | (column == feature.nan).fillna(False).to_numpy(dtype=bool)
+    has_nans = bool(nans.any())
+    nan_label = feature.label_per_value.get(feature.nan, np.nan)
 
     # ascending quantile thresholds (the last is +inf) and their respective group labels
     thresholds = [value for value in feature.values if value != feature.nan]
 
+    # no non-nan modality: values left untouched
     if len(thresholds) == 0:
-        # no non-nan modality: mirror np.select's ``default`` (values left untouched)
-        grouped = df_feature.to_numpy()
+        untouched = column.astype(object) if has_nans and feature.dropna else column.copy()
+        if has_nans:
+            untouched[nans] = nan_label
+        return feature.version, pd.DataFrame({feature.version: untouched.to_numpy()}).infer_objects().iloc[:, 0].array
+
+    # only numbers are left once nans are masked (they get their own label below)
+    if not is_number:
+        column = column.astype(object).mask(nans, np.nan)
+    values = column.to_numpy(dtype=float)
+
+    # position of the first "threshold >= value", clipped to the last one: the number of thresholds
+    # below the value, counted one threshold at a time when they are few (faster than a binary search)
+    if len(thresholds) <= 16:
+        idx = np.zeros(len(values), dtype=np.uint8)
+        for threshold in thresholds[:-1]:
+            idx += values > threshold
     else:
-        threshold_arr = np.asarray(thresholds, dtype=float)
-        labels = np.asarray([feature.label_per_value[value] for value in thresholds], dtype=object)
+        idx = np.searchsorted(np.asarray(thresholds[:-1], dtype=float), values, side="left")
 
-        # post-mask the column is numeric (nans were replaced by their group value above); cast to
-        # float so searchsorted compares numerically — the column can arrive as object dtype (it
-        # carried the str nan sentinel before masking), which would derail searchsorted otherwise.
-        values = np.asarray(df_feature.to_numpy(), dtype=float)
+    labels = [feature.label_per_value[value] for value in thresholds]
+    if has_nans:
+        idx[nans] = len(labels)
+        labels.append(nan_label)
 
-        # "first threshold >= x" is exactly the first matching ``df_feature <= value`` in the
-        # original np.select (thresholds are ascending) — one O(N log M) vectorized pass instead
-        # of M full-length boolean masks + M length-N python label lists.
-        idx = np.searchsorted(threshold_arr, values, side="left")
-
-        # out-of-range indices are exactly the (masked) nan positions — overwritten below; clip so
-        # the fancy-index stays valid (matches np.select leaving nans to ``default``).
-        np.clip(idx, 0, len(labels) - 1, out=idx)
-        grouped = labels[idx]
-
-    df_feature = pd.Series(grouped, index=raw_index)
-
-    # reinstating nans otherwise nan is converted to 'nan' by numpy
-    if any(feature_nans):
-        df_feature[feature_nans] = feature.label_per_value.get(feature.nan, np.nan)
-
-    # returning the ndarray (not list(...)): the caller rebuilds a DataFrame from these, and
-    # materialising a length-N python list per feature was pure overhead across the transform passes.
-    return feature.version, df_feature.to_numpy()
+    # the dtype comes from the labels in use
+    if has_nans and nans.all():
+        idx[:] = 0
+        labels = [nan_label]
+    return feature.version, pd.Series(labels, dtype=None if len(idx) else object).array.take(idx)

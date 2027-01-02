@@ -4,10 +4,12 @@ for a binary classification model.
 
 from typing import Self
 
+import numpy as np
 import pandas as pd
 
-from AutoCarver.discretizers.utils.base_discretizer import BaseDiscretizer, ProcessingConfig, Sample
+from AutoCarver.discretizers.utils.base_discretizer import BaseDiscretizer, Sample
 from AutoCarver.features import CategoricalFeature
+from AutoCarver.stats.contingency import crosstab
 from AutoCarver.stats.correspondence_analysis import ca_row_scores, fit_ca_axis
 from AutoCarver.stats.frequency_ci import is_significantly_below
 from AutoCarver.utils import extend_docstring
@@ -25,22 +27,6 @@ class CategoricalDiscretizer(BaseDiscretizer):
     """
 
     __name__ = "CategoricalDiscretizer"
-
-    @extend_docstring(BaseDiscretizer.__init__, append=False, exclude=["features"])
-    def __init__(
-        self,
-        categoricals: list[CategoricalFeature],
-        min_freq: float,
-        *,
-        config: ProcessingConfig | None = None,
-    ) -> None:
-        """
-        Parameters
-        ----------
-        categoricals : list[CategoricalFeature]
-            Categorical features to process
-        """
-        super().__init__(categoricals, min_freq=min_freq, config=config)
 
     def _prepare_sample(self, sample: Sample) -> Sample:
         """Validates format and content of X and y.
@@ -86,7 +72,7 @@ class CategoricalDiscretizer(BaseDiscretizer):
         ``feature.default``.
 
         A modality is grouped when the Wilson upper bound of its observed
-        proportion (at significance level ``config.min_freq_alpha``) is below
+        proportion (at significance level ``config["min_freq_alpha"]``) is below
         ``min_freq`` — i.e. its frequency is significantly below the target.
         Callers that want a "tolerant" half-of-min_freq behaviour (e.g. the
         carvers) are responsible for halving ``min_freq`` before instantiating
@@ -94,17 +80,19 @@ class CategoricalDiscretizer(BaseDiscretizer):
         """
 
         nobs = len(X)
-        alpha = self.config.min_freq_alpha
+        alpha = self.config["min_freq_alpha"]
 
         # checking for rare values (CI-based: significantly below min_freq)
+        counts = frequencies[feature.version]
+        is_rare = is_significantly_below(np.array(list(counts.values()), dtype=float), nobs, self.min_freq, alpha)
         values_to_group = [
             value
-            for value, count in frequencies[feature.version].items()
-            if is_significantly_below(count, nobs, self.min_freq, alpha) and value != feature.nan and pd.notna(value)
+            for value, rare in zip(counts, is_rare)  # type: ignore
+            if rare and value != feature.nan and pd.notna(value)
         ]
 
         # checking for completly missing values (no frequency observed in X)
-        missing_values = [value for value in feature.values if value not in frequencies[feature.version]]
+        missing_values = [value for value in feature.values if value not in counts]
         if len(missing_values) > 0:
             raise ValueError(f"[{self.__name__}] Unexpected values {missing_values} for {feature}.")
 
@@ -138,12 +126,12 @@ class CategoricalDiscretizer(BaseDiscretizer):
         ordered instead by correspondence-analysis first-axis score (the
         chi²-optimal 1-D embedding) — see :func:`series_ca_order`. Binary
         (0/1) and ordinal (integer-level) targets keep the mean-target-rate order,
-        over ``config.y_level_scores`` when a per-level scale was resolved (e.g.
+        over ``config["y_level_scores"]`` when a per-level scale was resolved (e.g.
         train ridits from :class:`~AutoCarver.carvers.ordinal_carver.OrdinalCarver`).
         """
         # scoring y levels when a scale was resolved (mapped y is numeric → mean branch)
-        if self.config.y_level_scores is not None:
-            y = map_y_level_scores(y, self.config.y_level_scores, self.__name__)
+        if self.config["y_level_scores"] is not None:
+            y = map_y_level_scores(y, self.config["y_level_scores"], self.__name__)
         sorter = series_target_rate if pd.api.types.is_numeric_dtype(y) else series_ca_order
 
         # computing target rate (or CA score) per modality for ordering
@@ -167,7 +155,7 @@ def map_y_level_scores(y: pd.Series, scores: dict, name: str) -> pd.Series:
     unmapped = mapped.isna() & y.notna()
     if unmapped.any():
         missing = sorted(set(y[unmapped]))
-        raise ValueError(f"[{name}] y levels {missing} are missing from config.y_level_scores")
+        raise ValueError(f"[{name}] y levels {missing} are missing from config['y_level_scores']")
     return mapped
 
 
@@ -184,7 +172,7 @@ def series_ca_order(x: pd.Series, y: pd.Series) -> dict:
     first-axis score against an unordered (multiclass) target — the
     chi²-optimal 1-D embedding, used in place of the target-rate mean (which
     a multiclass target has no numeric equivalent of)."""
-    xtab = pd.crosstab(x, y)
+    xtab = crosstab(x, y)
     axis = fit_ca_axis(xtab)
     scores = ca_row_scores(xtab, axis).sort_values(ascending=True)
 
@@ -201,4 +189,5 @@ def series_value_counts(x: pd.Series, dropna: bool = False) -> dict:
     values = x.value_counts(dropna=dropna, normalize=False)
 
     # pandas 3.0 returns float nan as key; normalize to None for consistency
-    return {(None if pd.isna(k) else k): v for k, v in values.to_dict().items()}
+    missing = values.index.isna()
+    return {(None if is_missing else k): v for (k, v), is_missing in zip(values.to_dict().items(), missing)}

@@ -20,9 +20,9 @@ def dataset(tmp_path):
             "cat": rng.choice(["A", "B", "C"], size=n),
             "num": rng.normal(size=n),
             "child": rng.choice(["A1", "A2", "B1"], size=n),
-            "target": rng.integers(0, 2, size=n),
         }
     )
+    X["target"] = (X["num"] + rng.normal(size=n) > 0).astype(int)
     # child rolls cleanly into parent (A* -> A, B* -> B)
     X["parent"] = X["child"].str[0]
     path = tmp_path / "data.csv"

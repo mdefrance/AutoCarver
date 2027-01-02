@@ -8,8 +8,8 @@ import numpy as np
 import pandas as pd
 
 from AutoCarver.discretizers.qualitatives.categorical_discretizer import series_ca_order
-from AutoCarver.discretizers.utils.base_discretizer import BaseDiscretizer, ProcessingConfig, Sample
-from AutoCarver.features import GroupedList, OrdinalFeature
+from AutoCarver.discretizers.utils.base_discretizer import BaseDiscretizer, Sample
+from AutoCarver.features import GroupedList
 from AutoCarver.stats.frequency_ci import is_significantly_below
 from AutoCarver.utils import extend_docstring
 
@@ -26,22 +26,6 @@ class OrdinalDiscretizer(BaseDiscretizer):
     """
 
     __name__ = "OrdinalDiscretizer"
-
-    @extend_docstring(BaseDiscretizer.__init__, append=False, exclude=["features"])
-    def __init__(
-        self,
-        ordinals: list[OrdinalFeature],
-        min_freq: float,
-        *,
-        config: ProcessingConfig | None = None,
-    ) -> None:
-        """
-        Parameters
-        ----------
-        ordinals : list[OrdinalFeature]
-            Ordinal features to process
-        """
-        super().__init__(ordinals, min_freq=min_freq, config=config)
 
     def _prepare_sample(self, sample: Sample) -> Sample:
         """Validates format and content of X and y.
@@ -77,7 +61,7 @@ class OrdinalDiscretizer(BaseDiscretizer):
                 sample.y,  # type: ignore
                 min_freq=self.min_freq,
                 labels=[label for label in feature.labels if label != feature.nan],
-                alpha=self.config.min_freq_alpha,
+                alpha=self.config["min_freq_alpha"],
             )
             for feature in self.features
         }

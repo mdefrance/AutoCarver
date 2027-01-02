@@ -13,7 +13,7 @@ def test_qualitative_discretizer_init():
     feature1 = CategoricalFeature("feature1")
     feature2 = OrdinalFeature("feature2", ["A", "B", "C"])
     features = [feature1, feature2]
-    discretizer = QualitativeDiscretizer(qualitatives=features, min_freq=0.05)
+    discretizer = QualitativeDiscretizer(features=features, min_freq=0.05)
     assert isinstance(discretizer.features, Features)
     assert "feature1" in discretizer.features
     assert "feature2" in discretizer.features
@@ -24,7 +24,7 @@ def test_qualitative_discretizer_prepare_sample():
     """Test _prepare_X method of QualitativeDiscretizer"""
     features = [CategoricalFeature("feature1"), OrdinalFeature("feature2", ["A", "B", "C"])]
     df = pd.DataFrame({"feature1": [1, 2, 3], "feature2": ["A", "B", "C"], "feature3": [1.0, 2.1, 3.2]})
-    discretizer = QualitativeDiscretizer(qualitatives=features, min_freq=0.05)
+    discretizer = QualitativeDiscretizer(features=features, min_freq=0.05)
     sample = discretizer._prepare_sample(Sample(df))
     prepared_df = sample.X
     assert prepared_df["feature1"].dtype == object
@@ -144,7 +144,7 @@ def test_qualitative_discretizer(x_train: pd.DataFrame, target: str):
 
     discretizer = QualitativeDiscretizer(
         min_freq=min_freq,
-        qualitatives=features.qualitatives,
+        features=features.qualitatives,
         config=ProcessingConfig(copy=True, verbose=True),
     )
     x_discretized = discretizer.fit_transform(x_train, x_train[target])

@@ -8,8 +8,7 @@ import pandas as pd
 
 from AutoCarver.carvers.binary_carver import get_crosstab
 from AutoCarver.carvers.utils.base_carver import BaseCarver, Samples, parallel_aggregate, validate_multiclass_target
-from AutoCarver.combinations import CombinationEvaluator, TschuprowtMulticlassCombinations
-from AutoCarver.combinations.multiclass.multiclass_target_rates import MulticlassTargetRate
+from AutoCarver.combinations import BicMulticlassCombinations, CombinationEvaluator
 from AutoCarver.discretizers.utils.base_discretizer import ProcessingConfig
 from AutoCarver.features import BaseFeature, Features
 from AutoCarver.utils import extend_docstring
@@ -26,9 +25,9 @@ class MulticlassCarver(BaseCarver):
     target-levels`` crosstab): the K target classes are unordered here, so
     qualitative modalities are ordered by their correspondence-analysis
     first-axis score (see :mod:`AutoCarver.stats.correspondence_analysis`)
-    instead of a numeric target-rate mean, and the association measure is a
-    chi²-family statistic (Tschuprow's T or Cramér's V) generalised to a
-    ``(B, K)`` table instead of Kendall's tau-c.
+    instead of a numeric target-rate mean. The association measure is
+    :ref:`BIC <BicCombinations>` by default; chi²-family statistics (Tschuprow's T
+    or Cramér's V) generalised to a ``(B, K)`` table are also available.
 
     A feature is carved **once**: unlike
     :class:`~AutoCarver.carvers.one_vs_rest_carver.OneVsRestCarver` (which
@@ -40,10 +39,10 @@ class MulticlassCarver(BaseCarver):
 
     __name__ = "MulticlassCarver"
     is_y_multiclass = True
-    _default_evaluator = TschuprowtMulticlassCombinations
+    _default_evaluator = BicMulticlassCombinations
     _evaluator_trait = "is_y_multiclass"
     _target_kind = "multiclass targets"
-    _evaluator_choices = "TschuprowtMulticlassCombinations, CramervMulticlassCombinations"
+    _evaluator_choices = "BicMulticlassCombinations, TschuprowtMulticlassCombinations, CramervMulticlassCombinations"
 
     @extend_docstring(BaseCarver.__init__, exclude=["combination_evaluator"])
     def __init__(
@@ -61,11 +60,12 @@ class MulticlassCarver(BaseCarver):
         combination_evaluator : CombinationEvaluator, optional
             Pre-built evaluator instance measuring association between
             :class:`Features` and a multiclass target. Defaults to
-            :class:`~AutoCarver.combinations.multiclass.multiclass_combination_evaluators.TschuprowtMulticlassCombinations`.
+            :class:`~AutoCarver.combinations.multiclass.multiclass_combination_evaluators.BicMulticlassCombinations`.
 
             Choose from:
-            :class:`~AutoCarver.combinations.multiclass.multiclass_combination_evaluators.TschuprowtMulticlassCombinations`
+            :class:`~AutoCarver.combinations.multiclass.multiclass_combination_evaluators.BicMulticlassCombinations`
             (default),
+            :class:`~AutoCarver.combinations.multiclass.multiclass_combination_evaluators.TschuprowtMulticlassCombinations`,
             :class:`~AutoCarver.combinations.multiclass.multiclass_combination_evaluators.CramervMulticlassCombinations`.
         """
         combination_evaluator = self._resolve_evaluator(combination_evaluator)
@@ -88,24 +88,7 @@ class MulticlassCarver(BaseCarver):
         features, with target classes in canonical (sorted) column order so
         that class-column order never depends on row order of the data.
         Threaded across features when ``n_jobs > 1``."""
-        return parallel_aggregate(get_multiclass_crosstab, self.features, X, y, self.config.n_jobs)
-
-    def _fit_rate_reference(self, xagg: pd.Series | pd.DataFrame) -> None:
-        """Fits the CA axis from the raw train crosstab before the pre-combination
-        "Raw distribution" print.
-
-        Without this, a verbose fit would call ``target_rate.compute`` (via
-        :meth:`BaseCarver._pretty_print`) before :meth:`get_best_combination`
-        has had a chance to fit the axis (see
-        :meth:`~AutoCarver.combinations.multiclass.multiclass_target_rates.MulticlassTargetRate.fit_axis`).
-        This fit only serves the print: ``get_best_combination`` refits the
-        axis before scoring any candidate — from the same crosstab, minus the
-        NaN row when the feature has NaNs (its scores can therefore differ
-        slightly from the ones printed here) — so carving never depends on it.
-        """
-        target_rate = self.combination_evaluator.target_rate
-        if isinstance(target_rate, MulticlassTargetRate):
-            target_rate.fit_axis(xagg)  # type: ignore
+        return parallel_aggregate(get_multiclass_crosstab, self.features, X, y, self.config["n_jobs"])
 
 
 def get_multiclass_crosstab(X: pd.DataFrame, y: pd.Series, feature: BaseFeature) -> pd.DataFrame:
