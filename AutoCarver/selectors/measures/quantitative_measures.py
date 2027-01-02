@@ -328,7 +328,7 @@ class ZscoreOutlierMeasure(OutlierMeasure):
         self.value = outliers.mean()
 
         # keeping additional info
-        self.info.update({"min": x.min(), "max": x.max(), "mean": mean, "std": std})
+        self.info = {"min": float(x.min()), "max": float(x.max()), "mean": float(mean), "std": float(std)}
 
         return self.value
 
@@ -350,6 +350,6 @@ class IqrOutlierMeasure(OutlierMeasure):
         self.value = outliers.mean()
 
         # keeping additional info
-        self.info.update({"q1": q1, "median": x.median(), "q3": q3})
+        self.info = {"q1": float(q1), "median": float(x.median()), "q3": float(q3)}
 
         return self.value
