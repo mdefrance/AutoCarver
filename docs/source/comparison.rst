@@ -182,7 +182,7 @@ Limits
 
 These scores come from 23 datasets and linear models, on one machine. They do not tell which library is better in general. We also chose the default settings of AutoCarver 8.0.0 on the multiclass and ordinal datasets above, which can favour it. They are not a ranking on IV or Tschuprow's T either, since these metrics favour the library that maximizes them.
 
-The notebook has the code for Home Credit and Allstate, the spread between splits and the features that were dropped. The fitting times it shows were measured before the faster search of 8.0.0. The code for the multiclass and ordinal targets is not published yet. The code of the timings above is in the `benchmarks folder <https://github.com/mdefrance/AutoCarver/tree/main/benchmarks>`_.
+The notebook has the code for Home Credit and Allstate, the spread between splits and the features that were dropped. The fitting times it shows were measured before the faster search of 8.0.0. The code of the timings, and of the scores on multiclass and ordinal targets, is in the `benchmarks folder <https://github.com/mdefrance/AutoCarver/tree/main/benchmarks>`_.
 
 .. toctree::
     :maxdepth: 1
