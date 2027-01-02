@@ -322,7 +322,7 @@ The correction for :math:`k` is useful in the reversed (regression) case, where 
 Coefficient of determination :math:`R`
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
  
-For a **binary** feature :math:`y` and a **quantitative** feature :math:`x` the following linear regression model is fitted using `statsmodels.formula.api.ols <https://www.statsmodels.org/dev/generated/statsmodels.formula.api.ols.html>`_:
+For a **binary** feature :math:`y` and a **quantitative** feature :math:`x` consider the following linear regression model:
 
 .. math::
 
@@ -334,7 +334,7 @@ where:
 
 The determination coefficient, often denoted as :math:`R^2`, is a statistical measure that quantifies the goodness of fit of a linear regression model.
 In this specific case, it is equal to the square of Pearson's :math:`r` correlation coefficient between :math:`x` and :math:`y`.
-It is computed with the following formula:
+AutoCarver computes :math:`R` as :math:`|r|`, with `scipy.stats.pearsonr <https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.pearsonr.html>`_, which gives the same value as:
 
 .. math::
 
