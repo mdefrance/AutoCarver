@@ -11,6 +11,9 @@ python scale.py results/try.json   # 100,000 and 500,000 rows, datasets from pre
 It needs an environment with AutoCarver's dependencies, `optbinning` 1.1.0 and `pyarrow` (Python 3.12). AutoCarver itself is
 read from the repository, or from `--code PATH` for another version.
 
+Sample sizes are those of the binning study. They keep runs short, and are not meant to show speed on large data: see
+`scale.py` for up to 500,000 rows.
+
 | File | Role |
 |---|---|
 | `cases.py` | real datasets from `data/`; synthetic ones only serve the output comparison |
