@@ -53,7 +53,7 @@ def test_transform_quantitative_feature(features: Features) -> None:
     feature.update(GroupedList([2, 4.5, np.inf]))
 
     df_feature = pd.Series([1, 2, 3, 4, 4.5, 5], name=feature.version)
-    feature_version, list_feature = transform_quantitative_feature(feature, df_feature, len(df_feature))
+    feature_version, list_feature = transform_quantitative_feature(feature, df_feature)
     assert feature_version == feature.version
     assert [
         "(-inf, 2.00e+00]",
@@ -71,7 +71,7 @@ def test_transform_quantitative_feature(features: Features) -> None:
     feature.dropna = True
 
     df_feature = pd.Series([1, 2, 3, 4, 4.5, np.nan, 5], name=feature.version)
-    feature_version, list_feature = transform_quantitative_feature(feature, df_feature, len(df_feature))
+    feature_version, list_feature = transform_quantitative_feature(feature, df_feature)
     assert feature_version == feature.version
     assert [
         "(-inf, 2.00e+00]",
@@ -92,7 +92,7 @@ def test_transform_quantitative_feature(features: Features) -> None:
     print(feature.values.content)
 
     df_feature = pd.Series([1, 2, 3, 4, 4.5, np.nan, 5], name=feature.version)
-    feature_version, list_feature = transform_quantitative_feature(feature, df_feature, len(df_feature))
+    feature_version, list_feature = transform_quantitative_feature(feature, df_feature)
     assert feature_version == feature.version
     assert [
         "(-inf, 2.00e+00]",
@@ -112,7 +112,7 @@ def test_transform_quantitative_feature(features: Features) -> None:
     print(feature.values.content)
 
     df_feature = pd.Series([1, 2, 3, 4, 4.5, "__NAN__", 5], name=feature.version)
-    feature_version, list_feature = transform_quantitative_feature(feature, df_feature, len(df_feature))
+    feature_version, list_feature = transform_quantitative_feature(feature, df_feature)
     assert feature_version == feature.version
     assert [
         "(-inf, 2.00e+00]",

@@ -2,7 +2,6 @@
 
 from AutoCarver.discretizers.utils.base_discretizer import (
     BaseDiscretizer,
-    DiscretizerConfig,
     ProcessingConfig,
     Sample,
 )
@@ -11,7 +10,6 @@ from AutoCarver.discretizers.utils.type_discretizers import StringDiscretizer, T
 __all__ = [
     "BaseDiscretizer",
     "ProcessingConfig",
-    "DiscretizerConfig",
     "StringDiscretizer",
     "TimedeltaDiscretizer",
     "Sample",
