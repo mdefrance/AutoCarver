@@ -5,11 +5,11 @@ import pandas as pd
 import pytest
 
 from AutoCarver import ContinuousCarver
-from AutoCarver.combinations import KruskalCombinations
+from AutoCarver.combinations import BicContinuousCombinations, KruskalCombinations
 from AutoCarver.combinations.utils.combinations import combination_formatter, consecutive_combinations
 from AutoCarver.features import Features
 
-EVALUATORS = [KruskalCombinations]
+EVALUATORS = [BicContinuousCombinations, KruskalCombinations]
 
 
 def _sample(seed: int, n: int = 1500, nan: bool = False) -> tuple[pd.DataFrame, pd.Series]:
