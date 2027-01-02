@@ -109,11 +109,6 @@ _DEFAULT_CONFIG: ProcessingConfig = {
 }
 
 
-# Backward-compatible alias: this config was historically named ``DiscretizerConfig`` but is
-# shared by discretizers, carvers and selectors — the neutral ``ProcessingConfig`` is preferred.
-DiscretizerConfig = ProcessingConfig
-
-
 class Sample:
     """Sample class to store X and y.
 
@@ -561,7 +556,7 @@ class BaseDiscretizer(ABC, BaseEstimator, TransformerMixin):
         # ship-and-return costs more than the compute (measured). ``n_jobs`` gates the width and stays
         # 1 inside the carver's discretize workers.
         def _one(feature: BaseFeature) -> tuple[str, np.ndarray | pd.api.extensions.ExtensionArray]:
-            return transform_quantitative_feature(feature, sample.X[feature.version], len(sample))
+            return transform_quantitative_feature(feature, sample.X[feature.version])
 
         if self.config["n_jobs"] > 1 and len(quantitatives) > 1:
             with ThreadPoolExecutor(max_workers=self.config["n_jobs"]) as executor:
@@ -825,10 +820,9 @@ def _label_distinct(feature: BaseFeature, values: pd.Series) -> pd.Series:
 
 
 def transform_quantitative_feature(
-    feature: BaseFeature, df_feature: pd.Series, x_len: int
+    feature: BaseFeature, df_feature: pd.Series
 ) -> tuple[str, np.ndarray | pd.api.extensions.ExtensionArray]:
     """Transforms a quantitative feature"""
-    del x_len  # kept for call-signature compatibility
     column = df_feature
 
     # identifying nans

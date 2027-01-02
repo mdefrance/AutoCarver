@@ -1,6 +1,5 @@
 """Sets of helper functions for BaseDiscretizer JSON serialization"""
 
-import copy
 from json import dumps, loads
 from typing import Any
 
@@ -124,36 +123,6 @@ def json_serialize_feature(feature: dict[Any, Any]) -> dict[Any, Any]:
     feature.update({"content": dumps(convert_values_to_base_types(content))})
 
     return feature
-
-
-def json_serialize_combination(combination: dict[Any, Any]) -> dict[Any, Any]:
-    """JSON serializes a combination
-
-    Parameters
-    ----------
-    combination : dict[Any, Any]
-        combination to serialize
-
-    Returns
-    -------
-    dict[Any, Any]
-        JSON serialized combination
-    """
-
-    # converting combination to a json
-    json_serialized_combination = copy.deepcopy(combination)
-
-    # converting combination values to a json
-    json_serialized_combination.update(
-        {
-            "combination": [
-                [convert_value_to_base_type(value) for value in modality]
-                for modality in json_serialized_combination["combination"]
-            ]
-        }
-    )
-
-    return json_serialized_combination
 
 
 def json_deserialize_content(json_serialized_feature: dict) -> GroupedList | None:

@@ -520,32 +520,6 @@ def remove_duplicates(features: list[BaseFeature]) -> list[BaseFeature]:
     return [features[i] for i in range(len(features)) if features[i] not in features[:i]]
 
 
-def sort_features_per_measure(features: list[BaseFeature], measure: BaseMeasure) -> list[BaseFeature]:
-    """sorts features according to specified measure"""
-    ranked = False
-    for feature in features:
-        if make_rank_name(measure) in feature.measures:
-            ranked = True
-
-    reverse = not measure.info.get("higher_is_better")
-    if ranked:
-        reverse = False
-
-    return sorted(features, key=lambda feature: get_feature_rank(feature, measure), reverse=reverse)
-
-
-def get_feature_rank(feature: BaseFeature, measure: BaseMeasure) -> float:
-    """gives rank of feature according to measure"""
-    if make_rank_name(measure) not in feature.measures:
-        return get_measure_value(feature, measure)
-    return get_measure_rank(feature, measure)
-
-
-def get_measure_rank(feature: BaseFeature, measure: BaseMeasure) -> int:
-    """gives rank of feature according to measure"""
-    return feature.measures[make_rank_name(measure)]["value"]
-
-
 def get_measure_value(feature: BaseFeature, measure: BaseMeasure) -> float:
     """gives value of measure for specified feature"""
     value = feature.measures[measure.__name__]["value"]

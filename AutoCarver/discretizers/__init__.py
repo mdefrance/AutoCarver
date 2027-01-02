@@ -10,7 +10,6 @@ from AutoCarver.discretizers.qualitatives import (
 from AutoCarver.discretizers.quantitatives import ContinuousDiscretizer, QuantitativeDiscretizer
 from AutoCarver.discretizers.utils import (
     BaseDiscretizer,
-    DiscretizerConfig,
     ProcessingConfig,
     Sample,
     StringDiscretizer,
@@ -20,7 +19,6 @@ from AutoCarver.discretizers.utils import (
 __all__ = [
     "BaseDiscretizer",
     "ProcessingConfig",
-    "DiscretizerConfig",
     "Sample",
     "Discretizer",
     "QualitativeDiscretizer",
