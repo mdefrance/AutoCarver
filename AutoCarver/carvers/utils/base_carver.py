@@ -286,7 +286,7 @@ class BaseCarver(BaseDiscretizer, ABC):
         combination_evaluator : CombinationEvaluator, optional
             Pre-built :class:`CombinationEvaluator` instance used to measure
             association. Subclasses default this to a task-appropriate instance
-            (e.g. :class:`TschuprowtCombinations` for binary, :class:`KruskalCombinations`
+            (e.g. :class:`BicCombinations` for binary, :class:`BicContinuousCombinations`
             for continuous). The carver forwards ``verbose`` onto the instance
             and passes ``max_n_mod`` / ``min_freq`` / ``dropna`` /
             ``min_freq_alpha`` directly to each

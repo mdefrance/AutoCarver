@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 
 from AutoCarver.carvers.utils.base_carver import BaseCarver, Samples, parallel_aggregate
-from AutoCarver.combinations import CombinationEvaluator, TschuprowtCombinations
+from AutoCarver.combinations import BicCombinations, CombinationEvaluator
 from AutoCarver.combinations.binary.binary_target_rates import BinaryTargetRate
 from AutoCarver.discretizers.utils.base_discretizer import ProcessingConfig
 from AutoCarver.features import BaseFeature, Features
@@ -27,10 +27,10 @@ class BinaryCarver(BaseCarver):
 
     __name__ = "BinaryCarver"
     is_y_binary = True
-    _default_evaluator = TschuprowtCombinations
+    _default_evaluator = BicCombinations
     _evaluator_trait = "is_y_binary"
     _target_kind = "binary targets"
-    _evaluator_choices = "TschuprowtCombinations, CramervCombinations"
+    _evaluator_choices = "BicCombinations, TschuprowtCombinations, CramervCombinations"
 
     @extend_docstring(BaseCarver.__init__, exclude=["combination_evaluator"])
     def __init__(
@@ -48,9 +48,10 @@ class BinaryCarver(BaseCarver):
         combination_evaluator : CombinationEvaluator, optional
             Pre-built evaluator instance measuring association between
             :class:`Features` and a binary target. Defaults to
-            :class:`TschuprowtCombinations`.
+            :class:`BicCombinations`.
 
             .. tip::
+                * Use :ref:`BicCombinations` to keep as many modalities as the sample size supports.
                 * Use :ref:`TschuprowtCombinations` for less, more robust, modalities.
                 * Use :ref:`CramervCombinations` for more, less robust, modalities.
         """

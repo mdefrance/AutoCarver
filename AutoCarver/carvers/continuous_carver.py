@@ -7,7 +7,7 @@ import pandas as pd
 from pandas.api.types import is_numeric_dtype
 
 from AutoCarver.carvers.utils.base_carver import BaseCarver, Samples, parallel_aggregate
-from AutoCarver.combinations import CombinationEvaluator, KruskalCombinations
+from AutoCarver.combinations import BicContinuousCombinations, CombinationEvaluator
 from AutoCarver.discretizers.utils.base_discretizer import ProcessingConfig
 from AutoCarver.features import BaseFeature, Features
 from AutoCarver.utils import extend_docstring
@@ -17,7 +17,7 @@ class ContinuousCarver(BaseCarver):
     """Automatic carving of continuous, discrete, categorical and ordinal
     features that maximizes association with a continuous target.
 
-    For continuous targets, :ref:`kruskal` is used as association measure to sort combinations.
+    For continuous targets, :ref:`BIC <BicCombinations>` is used as association measure to sort combinations.
 
     Examples
     --------
@@ -27,10 +27,10 @@ class ContinuousCarver(BaseCarver):
 
     __name__ = "ContinuousCarver"
     is_y_continuous = True
-    _default_evaluator = KruskalCombinations
+    _default_evaluator = BicContinuousCombinations
     _evaluator_trait = "is_y_continuous"
     _target_kind = "continuous targets"
-    _evaluator_choices = "KruskalCombinations"
+    _evaluator_choices = "BicContinuousCombinations, KruskalCombinations"
 
     @extend_docstring(BaseCarver.__init__, exclude=["combination_evaluator"])
     def __init__(
@@ -48,10 +48,10 @@ class ContinuousCarver(BaseCarver):
         combination_evaluator : CombinationEvaluator, optional
             Pre-built evaluator instance measuring association between
             :class:`Features` and a continuous target. Defaults to
-            :class:`KruskalCombinations`.
+            :class:`BicContinuousCombinations`.
 
-            Currently, only :ref:`KruskalCombinations` is implemented for
-            continuous targets.
+            :class:`KruskalCombinations` is also available: more modalities,
+            see :ref:`KruskalCombinations`.
         """
         combination_evaluator = self._resolve_evaluator(combination_evaluator)
 
