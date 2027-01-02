@@ -63,6 +63,77 @@ A gap in score can come from the size of the model alone. To compare AutoCarver 
 The best models are at the top left: a higher score with fewer columns. The line of AutoCarver is above the one of optbinning on both datasets. At the same number of columns, AutoCarver is ahead by about 0.01 AUC on Home Credit and 0.035 R² on Allstate, on the 5 splits. optbinning was only made smaller by lowering its number of bins: other ways, such as selecting features, were not tried. Note that the axes do not start at 0, which makes the gaps look larger.
 
 
+Multiclass and ordinal targets
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+We ran a similar comparison on 12 public datasets with a multiclass target and 9 with an ordinal one: 2,000 to 10,000 training rows, 5 random splits, groups of at least 2% of the rows and 5 bins at most. The model is the same logistic regression for every method.
+
+- Multiclass: optbinning only bins numerical features here, so every method gets numerical features only.
+- Ordinal: optbinning has no ordinal target, so it gets the levels as a continuous one.
+
+Scores are means of the test AUC over classes (multiclass), or over the cuts between two levels (ordinal):
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 22 22 22
+
+   * -
+     - **AutoCarver**
+     - **optbinning**
+     - **Equal-frequency bins**
+   * - Multiclass, test AUC
+     - 0.877
+     - 0.849
+     - 0.875
+   * - Multiclass, columns
+     - 82
+     - 74
+     - 86
+   * - Ordinal, test AUC
+     - 0.839
+     - 0.830
+     - 0.837
+   * - Ordinal, columns
+     - 38
+     - 76
+     - 79
+
+The multiclass gap comes from two datasets. optbinning merges the bins where a class has no rows, so it can lose the features that separate the classes best. On ``sdss17`` (stars, galaxies and quasars), it leaves the redshift in a single bin and scores 0.870 against 0.990 for AutoCarver. On ``texture``, it scores 0.785 against 0.998. Without these two datasets, AutoCarver and optbinning are equal (0.854 and 0.853).
+
+The mean hides the other datasets, so we also counted them. A dataset is won when the mean gap is at least 0.002 AUC, with the same sign on at least 4 splits out of 5:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 46 18 18 18
+
+   * - AutoCarver against optbinning
+     - **Won**
+     - **Tied**
+     - **Lost**
+   * - Multiclass, 5 bins at most
+     - 4
+     - 5
+     - 3
+   * - Multiclass, same number of columns
+     - 8
+     - 4
+     - 0
+   * - Ordinal, 5 bins at most
+     - 5
+     - 2
+     - 2
+   * - Ordinal, same number of columns
+     - 8
+     - 1
+     - 0
+
+With the same maximum number of bins, the difference is not significant (Wilcoxon test over datasets: p = 0.57 for multiclass, 0.16 for ordinal). With the same number of columns, it is (p = 0.009 and 0.004). In other words, AutoCarver mostly gives a similar score with a smaller model. This is clearest on ordinal targets, with half the columns. With up to 10 bins, optbinning reaches 0.838 on ordinal targets, with 119 columns.
+
+For the same number of columns, we varied the maximum number of bins of optbinning from 2 to 10 and interpolated its score. When AutoCarver was out of its range of sizes (5 splits of 60 for multiclass, 16 of 45 for ordinal), we took the closest one.
+
+Equal-frequency bins do well here: AutoCarver is only 0.002 AUC ahead on both types of targets. What it adds is a smaller model on ordinal targets, and bins checked on a dev sample.
+
+
 Fitting time
 ^^^^^^^^^^^^
 
@@ -109,9 +180,9 @@ The two libraries do not do the same work. AutoCarver also checks its bins on a 
 Limits
 ^^^^^^
 
-These scores come from two datasets and one linear model, on one machine. They do not tell which library is better in general. They are not a ranking on IV or Tschuprow's T either, since these metrics favour the library that maximizes them.
+These scores come from 23 datasets and linear models, on one machine. They do not tell which library is better in general. We also chose the default settings of AutoCarver 8.0.0 on the multiclass and ordinal datasets above, which can favour it. They are not a ranking on IV or Tschuprow's T either, since these metrics favour the library that maximizes them.
 
-The notebook has the code, the spread between splits and the features that were dropped. The fitting times it shows were measured before the faster search of 8.0.0. The code of the timings above is in the `benchmarks folder <https://github.com/mdefrance/AutoCarver/tree/main/benchmarks>`_.
+The notebook has the code for Home Credit and Allstate, the spread between splits and the features that were dropped. The fitting times it shows were measured before the faster search of 8.0.0. The code for the multiclass and ordinal targets is not published yet. The code of the timings above is in the `benchmarks folder <https://github.com/mdefrance/AutoCarver/tree/main/benchmarks>`_.
 
 .. toctree::
     :maxdepth: 1
