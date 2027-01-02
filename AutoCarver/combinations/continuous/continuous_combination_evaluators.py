@@ -108,6 +108,27 @@ class ContinuousCombinationEvaluator(CombinationEvaluator[pd.Series], ABC):
         # text order, so order-sensitive viability tests are label-independent.
         return xagg.groupby(groupby, sort=False).sum()
 
+    def _target_level_counts(self) -> tuple[pd.DataFrame, pd.DataFrame | None]:
+        """Raw train and dev crosstabs, the target being cut at (at most) 100 train quantiles.
+
+        Repeated values, such as a mass at zero, keep a level of their own.
+        """
+        train = self.samples.train.xagg
+        quantiles = np.quantile(np.concatenate(train.tolist()).astype(float), np.linspace(0, 1, 101), method="lower")
+        edges = np.unique(quantiles)[:-1]
+
+        def count(xagg: pd.Series) -> pd.DataFrame:
+            values = xagg.reindex(train.index)
+            counts = [
+                np.bincount(np.searchsorted(edges, np.asarray(y, dtype=float), side="left"), minlength=len(edges) + 1)
+                if isinstance(y, list)
+                else np.zeros(len(edges) + 1)
+                for y in values
+            ]
+            return pd.DataFrame(counts, index=train.index)
+
+        return count(train), count(self.samples.dev.xagg) if self.samples.dev.has_xagg else None  # type: ignore
+
     def _get_dev_modality_stats(self) -> dict | None:
         """Lazily build per-modality ``(n, sum_y)`` for the dev sample,
         aligned to ``self._train_modality_stats['mod_to_pos']`` (zeros for

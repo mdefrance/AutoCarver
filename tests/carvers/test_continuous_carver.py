@@ -20,6 +20,8 @@ from AutoCarver.config import Constants
 from AutoCarver.discretizers import ProcessingConfig
 from AutoCarver.features import Features, OrdinalFeature
 
+pytestmark = mark.usefixtures("without_signal_test")
+
 
 def test_get_target_values_by_modality_basic():
     X = pd.DataFrame({"feature": ["A", "B", "A", "B", "C"]})

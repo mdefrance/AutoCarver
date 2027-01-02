@@ -74,6 +74,12 @@ class ProcessingConfig(TypedDict, total=False):
     ``True`` grows the tested-combination budget (×4 per round) and retries
     until a robust combination is found or the DP is exhausted; ``False``
     (default) stops at the initial batch and warns on that first fail.
+
+    ``signal_alpha`` is the level of the test carvers run on each feature before
+    searching its groupings (see :ref:`SignalTest`): a feature whose best possible
+    grouping does no better than on shuffled targets is dropped. ``0.05`` (default)
+    keeps about 5% of pure-noise features before the other tests; raise it on small
+    samples to keep weaker signals, set it to ``None`` to skip the test.
     """
 
     copy: bool
@@ -85,6 +91,7 @@ class ProcessingConfig(TypedDict, total=False):
     y_level_scores: dict | None
     rescue_rare: bool
     dp_escalate: bool
+    signal_alpha: float | None
 
 
 _DEFAULT_CONFIG: ProcessingConfig = {
@@ -97,6 +104,7 @@ _DEFAULT_CONFIG: ProcessingConfig = {
     "y_level_scores": None,
     "rescue_rare": False,
     "dp_escalate": False,
+    "signal_alpha": 0.05,
 }
 
 
@@ -591,6 +599,7 @@ class BaseDiscretizer(ABC, BaseEstimator, TransformerMixin):
                 "min_freq_alpha": self.config["min_freq_alpha"],
                 "rescue_rare": self.config["rescue_rare"],
                 "dp_escalate": self.config["dp_escalate"],
+                "signal_alpha": self.config["signal_alpha"],
                 # list of pairs: JSON would stringify int keys; levels may be numpy scalars
                 "y_level_scores": (
                     None

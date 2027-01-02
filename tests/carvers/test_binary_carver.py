@@ -20,6 +20,8 @@ from AutoCarver.config import Constants
 from AutoCarver.discretizers import ProcessingConfig
 from AutoCarver.features import DatetimeFeature, Features, OrdinalFeature
 
+pytestmark = mark.usefixtures("without_signal_test")
+
 
 @fixture(params=[CramervCombinations, TschuprowtCombinations])
 def evaluator(request: FixtureRequest) -> CombinationEvaluator:

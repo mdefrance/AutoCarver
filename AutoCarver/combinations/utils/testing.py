@@ -24,6 +24,7 @@ class Messages(StrEnum):
     INVERSION_RATES = "Inversion of target rates per modality"
     NON_REPRESENTATIVE = "Non-representative modality for min_freq={min_freq:2.2%}"
     NON_DISTINCT_RATES = "Non-distinct target rates per consecutive modalities"
+    NO_SIGNAL = "No significant association with the target for signal_alpha={signal_alpha:2.2%}"
     PASSED_TESTS = ""
 
 

@@ -50,6 +50,10 @@ class MulticlassTargetRate(TargetRate[pd.DataFrame], ABC):
         """
         self._axis = fit_ca_axis(raw_xagg)
 
+    def fit_reference(self, raw_xagg: pd.DataFrame) -> None:
+        """Same as :meth:`fit_axis`, under the name shared by all target rates."""
+        self.fit_axis(raw_xagg)
+
     def reference_to_json(self) -> dict | None:
         """Snapshots the fitted CA axis (:class:`CAAxis`) as plain lists."""
         if self._axis is None:
