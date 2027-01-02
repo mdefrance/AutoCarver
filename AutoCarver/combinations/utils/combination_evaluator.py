@@ -783,6 +783,30 @@ class CombinationEvaluator(ABC, Generic[XAgg]):
                 return viable
             top_k *= 4
 
+    def _search_nan_fanout_crosstab(self, run_dp: Callable[[list, int], Iterator[Partition]]) -> dict | None:
+        """NaN fan-out of the ordinal/multiclass evaluators once the non-missing search failed.
+
+        The labels are then still the raw modalities: listing all their groupings, as
+        the inherited path does, takes minutes to hours.
+        """
+        if self.feature.labels is None:
+            raise RuntimeError(f"[{self.__name__}] feature labels are not populated")
+        self.samples.restore_raw()
+        labels = [label for label in self.feature.labels if label != self.feature.nan]
+
+        def score_groups(tables: np.ndarray) -> list[dict]:
+            return [self._association_measure(pd.DataFrame(table)) for table in tables]
+
+        viable = self._search_nan_fanout(
+            lambda top_k: run_dp(labels, top_k),
+            labels,
+            score_groups,
+            self.samples.train.xagg.reindex([*labels, self.feature.nan], fill_value=0).to_numpy(dtype=float),
+        )
+        self._rebuild_winner_xagg(viable)
+        self._apply_best_combination(viable)
+        return viable
+
     def _rebuild_winner_xagg(self, viable: dict | None) -> None:
         """Rebuild the grouped train xagg for the selected winner in place.
 
