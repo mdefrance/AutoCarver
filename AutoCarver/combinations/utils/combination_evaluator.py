@@ -253,6 +253,10 @@ class CombinationEvaluator(ABC, Generic[XAgg]):
             raise NotImplementedError("Subclasses must implement _init_target_rate to provide a default target rate")
         return target_rate
 
+    def _fit_target_rate(self) -> None:
+        """Fixes what the target rate needs from train before any combination is tested."""
+        self.target_rate.fit_reference(self.samples.train.xagg)  # type: ignore
+
     @property
     def feature(self) -> BaseFeature:
         """Current feature under evaluation (set by ``get_best_combination``)."""
@@ -572,7 +576,7 @@ class CombinationEvaluator(ABC, Generic[XAgg]):
         if p_value <= signal_alpha:
             return True
 
-        self.target_rate.fit_reference(self.samples.train.xagg)  # type: ignore
+        self._fit_target_rate()
         self._historize_raw_combination()
         message = f"{Messages.NO_SIGNAL.value.format(signal_alpha=signal_alpha)} (p={p_value:.2f})"
         self.feature.historize(

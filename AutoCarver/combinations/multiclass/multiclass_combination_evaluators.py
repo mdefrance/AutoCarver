@@ -97,7 +97,7 @@ class MulticlassCombinationEvaluator(CombinationEvaluator[pd.DataFrame], ABC):
         """DP-based override with progressive top-K (mirrors the ordinal/binary paths).
 
         Fits (and fixes) the CA axis from the feature's raw train crosstab
-        *before* any candidate is scored (see :meth:`MulticlassTargetRate.fit_axis`)
+        *before* any candidate is scored (see :meth:`MulticlassTargetRate.fit_reference`)
         — every later viability check (train candidate, dev candidate) then
         projects onto that same axis.
 
@@ -119,7 +119,7 @@ class MulticlassCombinationEvaluator(CombinationEvaluator[pd.DataFrame], ABC):
         # combination (train or dev) is scored against it. Must run before the
         # historize/bail-out below: the inherited NaN path (which may now run
         # after a Gate-1 bail-out) needs the axis fitted.
-        self.target_rate.fit_axis(self.samples.train.xagg)  # type: ignore
+        self._fit_target_rate()
 
         self._historize_raw_combination()
 
@@ -191,9 +191,6 @@ class BicMulticlassCombinations(BicCombinationEvaluator, MulticlassCombinationEv
 
     See :ref:`BicCombinations`.
     """
-
-    def _fit_target_rate(self) -> None:
-        self.target_rate.fit_axis(self.samples.train.xagg)  # type: ignore
 
 
 # ---------------------------------------------------------------------------

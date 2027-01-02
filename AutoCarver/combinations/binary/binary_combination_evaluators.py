@@ -142,7 +142,7 @@ class BinaryCombinationEvaluator(CombinationEvaluator[pd.DataFrame], ABC):
 
         # fixing the train class ratio (woe) from the full raw train crosstab — NaN row
         # included — before any combination (train or dev) is scored against it
-        self.target_rate.fit_reference(self.samples.train.xagg)  # type: ignore
+        self._fit_target_rate()
 
         if self.feature.has_nan:
             if self.feature.dropna:

@@ -752,14 +752,6 @@ class BaseCarver(BaseDiscretizer, ABC):
             self.dropped_features.append(feature)
             self.features.remove(feature.version)
 
-    def _fit_rate_reference(self, xagg: pd.Series | pd.DataFrame) -> None:
-        """Hook: fit any per-feature target-rate state needed before the raw-distribution print.
-
-        No-op by default; :class:`~AutoCarver.carvers.ordinal_carver.OrdinalCarver` and
-        :class:`~AutoCarver.carvers.multiclass_carver.MulticlassCarver` override this to fit
-        their ridit reference / CA axis (see their overrides for why).
-        """
-
     def _print_xagg(
         self,
         feature: BaseFeature,
@@ -770,7 +762,8 @@ class BaseCarver(BaseDiscretizer, ABC):
     ) -> None:
         """Prints crosstabs' target rates and frequencies per modality, in raw or html format"""
         if message == "Raw distribution" and xagg is not None:
-            self._fit_rate_reference(xagg)
+            # the print below may need the reference (CA axis, ridits, class ratio) before the search fits it
+            self.combination_evaluator.target_rate.fit_reference(xagg)
 
         if self.config["verbose"]:
             print(f" [{self.__name__}] {message}")

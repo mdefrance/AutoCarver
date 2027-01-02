@@ -148,23 +148,6 @@ class OrdinalCarver(BaseCarver):
         level, sorted ascending — correct ordinal column order)."""
         return parallel_aggregate(get_crosstab, self.features, X, y, self.config["n_jobs"])
 
-    def _fit_rate_reference(self, xagg: pd.Series | pd.DataFrame) -> None:
-        """Fits the ridit reference from the raw train crosstab before the pre-combination
-        "Raw distribution" print (mirrors
-        :meth:`~AutoCarver.carvers.multiclass_carver.MulticlassCarver._fit_rate_reference`).
-
-        Without this, a verbose fit would call ``target_rate.compute`` (via
-        :meth:`BaseCarver._pretty_print`) before :meth:`get_best_combination`
-        has had a chance to fit the reference (see
-        :meth:`~AutoCarver.combinations.ordinal.ordinal_target_rates.TargetMeanRidit.fit_reference`).
-        This fit only serves the print: ``get_best_combination`` refits the
-        reference before scoring any candidate — from the same crosstab, minus
-        the NaN row when the feature has NaNs — so carving never depends on it.
-        """
-        target_rate = self.combination_evaluator.target_rate
-        if isinstance(target_rate, OrdinalTargetRate):
-            target_rate.fit_reference(xagg)
-
 
 def _target_rate_from_scale(target_scale: Literal["ridit", "level"] | dict, name: str) -> OrdinalTargetRate:
     """Resolves a ``target_scale`` mode into its :class:`OrdinalTargetRate`."""

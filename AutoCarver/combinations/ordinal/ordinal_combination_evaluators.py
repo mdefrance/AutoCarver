@@ -132,7 +132,7 @@ class OrdinalCombinationEvaluator(CombinationEvaluator[pd.DataFrame], ABC):
         # combination (train or dev) is scored against it (no-op for TargetMeanLevel).
         # Must run before the historize/bail-out below: the inherited NaN path
         # (which may now run after a Gate-1 bail-out) needs the reference fitted.
-        self.target_rate.fit_reference(self.samples.train.xagg)  # type: ignore
+        self._fit_target_rate()
 
         self._historize_raw_combination()
 
@@ -219,9 +219,6 @@ class BicOrdinalCombinations(BicCombinationEvaluator, OrdinalCombinationEvaluato
 
     See :ref:`BicCombinations`. The order of the target levels is not used by the BIC itself.
     """
-
-    def _fit_target_rate(self) -> None:
-        self.target_rate.fit_reference(self.samples.train.xagg)  # type: ignore
 
 
 # ---------------------------------------------------------------------------

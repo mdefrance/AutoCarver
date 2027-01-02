@@ -9,7 +9,6 @@ import pandas as pd
 from AutoCarver.carvers.binary_carver import get_crosstab
 from AutoCarver.carvers.utils.base_carver import BaseCarver, Samples, parallel_aggregate, validate_multiclass_target
 from AutoCarver.combinations import BicMulticlassCombinations, CombinationEvaluator
-from AutoCarver.combinations.multiclass.multiclass_target_rates import MulticlassTargetRate
 from AutoCarver.discretizers.utils.base_discretizer import ProcessingConfig
 from AutoCarver.features import BaseFeature, Features
 from AutoCarver.utils import extend_docstring
@@ -90,23 +89,6 @@ class MulticlassCarver(BaseCarver):
         that class-column order never depends on row order of the data.
         Threaded across features when ``n_jobs > 1``."""
         return parallel_aggregate(get_multiclass_crosstab, self.features, X, y, self.config["n_jobs"])
-
-    def _fit_rate_reference(self, xagg: pd.Series | pd.DataFrame) -> None:
-        """Fits the CA axis from the raw train crosstab before the pre-combination
-        "Raw distribution" print.
-
-        Without this, a verbose fit would call ``target_rate.compute`` (via
-        :meth:`BaseCarver._pretty_print`) before :meth:`get_best_combination`
-        has had a chance to fit the axis (see
-        :meth:`~AutoCarver.combinations.multiclass.multiclass_target_rates.MulticlassTargetRate.fit_axis`).
-        This fit only serves the print: ``get_best_combination`` refits the
-        axis before scoring any candidate — from the same crosstab, minus the
-        NaN row when the feature has NaNs (its scores can therefore differ
-        slightly from the ones printed here) — so carving never depends on it.
-        """
-        target_rate = self.combination_evaluator.target_rate
-        if isinstance(target_rate, MulticlassTargetRate):
-            target_rate.fit_axis(xagg)  # type: ignore
 
 
 def get_multiclass_crosstab(X: pd.DataFrame, y: pd.Series, feature: BaseFeature) -> pd.DataFrame:

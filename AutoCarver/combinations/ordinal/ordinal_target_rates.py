@@ -23,7 +23,7 @@ class OrdinalTargetRate(TargetRate[pd.DataFrame], ABC):
         """No-op hook fixing a train reference before any candidate is scored.
 
         Rates needing one (:class:`TargetMeanRidit`) override it; mirrors
-        :meth:`~AutoCarver.combinations.multiclass.multiclass_target_rates.MulticlassTargetRate.fit_axis`.
+        :meth:`~AutoCarver.combinations.multiclass.multiclass_target_rates.MulticlassTargetRate.fit_reference`.
         """
 
 
