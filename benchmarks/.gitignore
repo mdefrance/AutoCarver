@@ -1,0 +1,4 @@
+data/
+results/reference*/
+results/try*.json
+__pycache__/
