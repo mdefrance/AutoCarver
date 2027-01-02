@@ -1,17 +1,25 @@
 """CombinationEvaluator class to evaluate
 the best combination of modalities for a feature."""
 
+import itertools
 import json
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Hashable, Iterable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Generic
 from warnings import warn
 
+import numpy as np
 import pandas as pd
 from tqdm import tqdm
 
+from AutoCarver.combinations.utils.batch_testing import (
+    BatchTester,
+    GroupedSample,
+    Outcomes,
+    RejectedPartitions,
+)
 from AutoCarver.combinations.utils.combinations import (
     combination_formatter,
     consecutive_combinations,
@@ -19,7 +27,7 @@ from AutoCarver.combinations.utils.combinations import (
     order_apply_combination,
     xagg_apply_combination,
 )
-from AutoCarver.combinations.utils.dp import sort_key
+from AutoCarver.combinations.utils.dp import Partition, sort_key
 from AutoCarver.combinations.utils.significance import signal_p_value
 from AutoCarver.combinations.utils.target_rate import TargetRate, XAgg
 from AutoCarver.combinations.utils.testing import Keys, Messages, is_viable, test_viability
@@ -714,22 +722,26 @@ class CombinationEvaluator(ABC, Generic[XAgg]):
         )
         return False
 
-    def _search_escalating(self, run_dp: Callable[[int], list[dict]]) -> dict | None:
+    def _search_escalating(self, run_dp: Callable[[int], Iterator[Partition] | list[dict]]) -> dict | None:
         """DP → viability walk with ×4 ``top_k`` escalation (non-NaN path).
 
-        ``run_dp(top_k)`` returns the top-K scored associations (metric-desc).
-        The associations are walked resumably for the first robust candidate; if
-        none is found and the DP was not exhausted (``walked == top_k``) and
-        escalation is allowed, ``top_k`` grows ×4 and the DP re-runs — walking
-        only the newly-appeared entries. Returns the viable combination or
-        ``None`` (DP exhausted, or escalation disabled on the first fail).
+        ``run_dp(top_k)`` yields the top-K scored partitions (metric-desc), found as
+        they are asked for. They are walked for the first robust candidate; if none is
+        found and the DP was not exhausted (``top_k`` partitions walked) and escalation
+        is allowed, ``top_k`` grows ×4 and the DP re-runs — walking only the
+        newly-appeared entries. Returns the viable combination or ``None`` (DP
+        exhausted, or escalation disabled on the first fail).
         Shared by the binary/continuous/ordinal/multiclass non-NaN DPs.
         """
         top_k = self.dp_top_k_initial
         walked = 0
         while True:
-            associations = run_dp(top_k)
-            viable, walked = self._walk_for_viable(associations, start=walked)
+            found = run_dp(top_k)
+            if isinstance(found, list):  # searches that do not find partitions one at a time yet
+                viable, walked = self._walk_for_viable(found, start=walked)  # type: ignore
+            else:
+                viable, n_new = self._walk_partitions(itertools.islice(found, walked, None))
+                walked += n_new
             if viable is not None:
                 return viable
             if walked < top_k:
@@ -773,6 +785,75 @@ class CombinationEvaluator(ABC, Generic[XAgg]):
         if viable is not None and viable.get("xagg") is None:
             index_to_groupby = viable.get("index_to_groupby") or combination_formatter(viable["combination"])
             viable["xagg"] = self._grouper(self.samples.train, index_to_groupby)
+
+    def _walk_partitions(self, partitions: Iterator[Partition]) -> tuple[dict | None, int]:
+        """Walks ``partitions`` for the first viable one: ``(viable, number of partitions walked)``.
+
+        They are tested in batches, larger and larger as the search goes on. The first one
+        that passes goes through :meth:`_test_viability_train` and :meth:`_test_robustness`
+        as well, which have the last word.
+        """
+        walked, size = 0, 16
+        tester = None
+        while batch := list(itertools.islice(partitions, size)):
+            if not walked:
+                tester = self._batch_tester(batch[0].labels, batch[0].nan)
+            # without a batch version of the tests, every partition is tested below
+            outcomes = Outcomes.to_test(len(batch)) if tester is None else tester(batch)
+            start = 0
+            while start < len(batch):
+                stop = start + int(np.argmax(np.append(outcomes.viable[start:], True)))
+                if stop > start:
+                    self.feature.historize_many(
+                        RejectedPartitions(
+                            batch[start:stop],
+                            outcomes,
+                            start,
+                            self.min_freq,
+                            len(self.samples.folds),
+                            self.feature.nan,
+                        )
+                    )
+                if stop < len(batch):
+                    combination = batch[stop].to_dict()
+                    test_results = self._test_robustness(self._test_viability_train(combination), combination)
+                    self._historize_combination(combination, test_results)
+                    if test_results[Keys.VIABLE.value]:
+                        return combination, walked + stop + 1
+                start = stop + 1
+            walked += len(batch)
+            size = min(4 * size, 1024)
+        return None, walked
+
+    def _batch_tester(self, labels: list, nan: Hashable | None) -> BatchTester | None:
+        """Batch version of the viability tests, or ``None`` when partitions have to be tested one by one.
+
+        That is the case for target rates defined outside of the library, that may not be
+        computed row by row, and when the samples do not hold exactly the modalities searched.
+        """
+        if type(self.target_rate) not in getattr(self, "_target_rate_classes", []):
+            return None
+        rows = labels if nan is None else [*labels, nan]
+        samples = [self.samples.train, *(view for view in self.samples._validation_samples() if view.has_xagg)]
+        found = [self._grouped_sample(sample, rows, nan is not None) for sample in samples]
+        grouped = [sample for sample in found if sample is not None]
+        if len(grouped) < len(samples):
+            return None
+        train, *views = grouped
+        dev = views.pop(0) if self.samples.dev.has_xagg else None
+        return BatchTester(train, dev, views, self.min_freq, self.min_freq_alpha)
+
+    def _grouped_sample(self, sample: AggregatedSample, rows: list, has_nan_row: bool) -> GroupedSample | None:
+        """Rates of the groups of ``sample``, here a crosstab, or ``None`` if it does not hold exactly ``rows``."""
+        if list(sample.index) != rows:
+            return None
+        columns = sample.columns
+
+        def rates_and_counts(sums: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+            xagg = pd.DataFrame(sums, columns=columns)
+            return self.target_rate._compute(xagg).to_numpy(dtype=float), sums.sum(axis=1)  # type: ignore
+
+        return GroupedSample(sample.values, has_nan_row, rates_and_counts)
 
     def _walk_for_viable(self, associations: list[dict], start: int) -> tuple[dict | None, int]:
         """Walk ``associations[start:]`` for the first viable combination.
@@ -1044,6 +1125,15 @@ def clean_combination(combination: dict, feature: BaseFeature, remove_train_rate
     filtered = {k: v for k, v in combination.items() if k not in unwanted_keys}
 
     return {**filtered, "n_mod": n_mod, "dropna": dropna, "combination": index_to_groupby}
+
+
+def not_seen(partitions: Iterable[Partition], seen: set[tuple]) -> Iterator[Partition]:
+    """Partitions that are not in ``seen`` yet, which is updated as they are read."""
+    for partition in partitions:
+        key = (partition.bounds, partition.nan_group)
+        if key not in seen:
+            seen.add(key)
+            yield partition
 
 
 def _variant_key(combination: list[list]) -> tuple:
