@@ -40,6 +40,9 @@ class ContinuousCombinationEvaluator(CombinationEvaluator[pd.Series], ABC):
     _train_modality_stats: dict[str, Any] | None = None
     _dev_modality_stats: dict[str, Any] | None = None
     _dev_modality_stats_id: int | None = None
+    # the target is capped before comparing target means between samples: one absurd
+    # value could otherwise reverse their order and reject every combination
+    _capped_share = 0.01
 
     def _init_target_rate(self, target_rate: TargetRate[pd.Series] | None) -> ContinuousTargetRate:
         """Initializes target rate."""
@@ -129,6 +132,31 @@ class ContinuousCombinationEvaluator(CombinationEvaluator[pd.Series], ABC):
 
         return count(train), count(self.samples.dev.xagg) if self.samples.dev.has_xagg else None  # type: ignore
 
+    def _limits(self, y: np.ndarray) -> tuple[float, float]:
+        """1% and 99% quantiles of ``y``, or no limits when they are equal."""
+        if y.size:
+            low = np.quantile(y, self._capped_share, method="higher")
+            high = np.quantile(y, 1 - self._capped_share, method="lower")
+            if low < high:  # otherwise nearly constant target: capping would erase its only signal
+                return float(low), float(high)
+        return -np.inf, np.inf
+
+    def _cache_modality_stats(self) -> None:
+        """Per-modality ``(n, sum_y)`` of the train sample for the viability fast path, the
+        target being capped. The limits are kept to cap dev and folds the same way.
+        """
+        xagg = self.samples.train.xagg
+        limits = self._limits(np.concatenate([np.asarray(v, dtype=float) for v in xagg.values]))
+        self._train_modality_stats = {
+            "n_per_mod": np.fromiter((len(v) for v in xagg.values), dtype=float, count=len(xagg.index)),
+            "sum_y_per_mod": _modality_sum_y(xagg, limits),  # type: ignore
+            "mod_to_pos": {label: i for i, label in enumerate(xagg.index)},
+            "n_mod": len(xagg.index),
+            "limits": limits,
+        }
+        self._dev_modality_stats = None
+        self._dev_modality_stats_id = None
+
     def _get_dev_modality_stats(self) -> dict | None:
         """Lazily build per-modality ``(n, sum_y)`` for the dev sample,
         aligned to ``self._train_modality_stats['mod_to_pos']`` (zeros for
@@ -155,13 +183,14 @@ class ContinuousCombinationEvaluator(CombinationEvaluator[pd.Series], ABC):
 
         n = np.zeros(n_mod, dtype=float)
         sum_y = np.zeros(n_mod, dtype=float)
-        for mod, vals in dev_xagg.items():
-            pos = mod_to_pos.get(mod)
+        for modality, values in dev_xagg.items():
+            pos = mod_to_pos.get(modality)
             if pos is None:
-                continue  # dev has a modality train doesn't — skip
-            arr = np.asarray(vals, dtype=float)
+                continue  # dev may have a modality train doesn't — skip
+            arr = np.asarray(values, dtype=float)
             n[pos] = arr.size
-            sum_y[pos] = float(arr.sum())
+            # limits read on train: nothing is learned on the sample used for validation
+            sum_y[pos] = float(arr.clip(*train_stats["limits"]).sum())
 
         self._dev_modality_stats = {
             "n_per_mod": n,
@@ -227,20 +256,10 @@ class ContinuousCombinationEvaluator(CombinationEvaluator[pd.Series], ABC):
         # Pre-rank y once for the whole feature.
         raw_xagg = self.samples.train.xagg
         R_per_mod, n_per_mod, N, tie_corr = _modality_rank_stats(raw_xagg)  # type: ignore
-        sum_y_per_mod = _modality_sum_y(raw_xagg)  # type: ignore
-        mod_to_pos: dict = {m: i for i, m in enumerate(raw_xagg.index)}
-        n_mod = len(mod_to_pos)
         raw_index = list(raw_xagg.index)
 
         # Cache for the viability fast path (_test_viability_train/_test_viability_dev).
-        self._train_modality_stats = {
-            "n_per_mod": n_per_mod.astype(float),
-            "sum_y_per_mod": sum_y_per_mod,
-            "mod_to_pos": mod_to_pos,
-            "n_mod": n_mod,
-        }
-        self._dev_modality_stats = None
-        self._dev_modality_stats_id = None
+        self._cache_modality_stats()
 
         # Progressive top-K with ×4 growth (shared driver). See docstring.
         viable = self._search_escalating(
@@ -313,19 +332,11 @@ class ContinuousCombinationEvaluator(CombinationEvaluator[pd.Series], ABC):
             # NaN/None scores and walks them anyway. Defer to it for parity.
             return super()._get_best_combination_with_nan(best_combination)
 
-        sum_y_per_mod = _modality_sum_y(raw_xagg)  # type: ignore
         mod_to_pos: dict = {m: i for i, m in enumerate(raw_xagg.index)}
         n_mod = len(mod_to_pos)
 
         # Refresh viability fast-path cache to the with-nan stats.
-        self._train_modality_stats = {
-            "n_per_mod": n_per_mod.astype(float),
-            "sum_y_per_mod": sum_y_per_mod,
-            "mod_to_pos": mod_to_pos,
-            "n_mod": n_mod,
-        }
-        self._dev_modality_stats = None
-        self._dev_modality_stats_id = None
+        self._cache_modality_stats()
 
         # Non-nan subset, aligned to raw_labels order, for the base DP.
         non_nan_index = list(raw_labels)
@@ -431,6 +442,9 @@ class KruskalCombinations(ContinuousCombinationEvaluator):
     closed-form Kruskal-Wallis H decomposition (rank once over pooled ``y``,
     prefix-sum per-modality rank stats). Statistically equivalent to
     :func:`scipy.stats.kruskal` — bit-exact agreement pinned by parity tests.
+
+    Ranks are not sensitive to extreme values, but target means are: the viability tests
+    compare them with the target capped at its 1% and 99% train quantiles.
     """
 
     sort_by = "kruskal"
@@ -441,15 +455,17 @@ class KruskalCombinations(ContinuousCombinationEvaluator):
 # ---------------------------------------------------------------------------
 
 
-def _modality_sum_y(raw_xagg: pd.Series) -> np.ndarray:
-    """Per-modality ``sum_y`` aligned with ``raw_xagg.index``.
+def _modality_sum_y(raw_xagg: pd.Series, limits: tuple[float, float] = (-np.inf, np.inf)) -> np.ndarray:
+    """Per-modality ``sum_y`` aligned with ``raw_xagg.index``, ``y`` being capped at ``limits``.
 
     Used by the viability fast path (Step 3.5) to compute group target means
     in closed form (``sum_y_g / n_g``) instead of applying ``np.mean`` to
     Python lists of y values per candidate.
     """
     return np.fromiter(
-        (float(np.asarray(v, dtype=float).sum()) for v in raw_xagg.values), dtype=float, count=len(raw_xagg)
+        (float(np.asarray(v, dtype=float).clip(*limits).sum()) for v in raw_xagg.values),
+        dtype=float,
+        count=len(raw_xagg),
     )
 
 
