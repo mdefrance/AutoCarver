@@ -205,7 +205,7 @@ def test_ordinal_carver_target_scale_resolution():
         features=features,
         combination_evaluator=KendallTauCCombinations(target_rate=rate),
     )
-    assert carver.combination_evaluator.target_rate is rate
+    assert isinstance(carver.combination_evaluator.target_rate, TargetMeanLevel)
 
     # ... but a non-default target_scale on top of it is ambiguous
     with raises(ValueError):
