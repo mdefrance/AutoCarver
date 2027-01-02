@@ -6,11 +6,13 @@ import pickle
 import numpy as np
 import pandas as pd
 import pytest
+from scipy.stats import random_table
 
 from AutoCarver import BinaryCarver, Features
 from AutoCarver.combinations import TschuprowtCombinations
 from AutoCarver.combinations.binary.binary_target_rates import TargetMean
 from AutoCarver.combinations.utils.dp import BestPartitions, exclude_empty_segments
+from AutoCarver.combinations.utils.significance import _level_codes, _shuffled_stat_tail
 
 
 def _costs(rng: np.random.Generator, n_mod: int) -> np.ndarray:
@@ -88,3 +90,13 @@ def test_history_not_read_yet_survives_pickling() -> None:
     feature = [*carver.features, *carver.dropped_features][0]
     copied = pickle.loads(pickle.dumps(feature))
     assert repr(copied._history) == repr(feature._history)
+
+
+@pytest.mark.parametrize("ordered", [False, True])
+def test_shuffles_above_a_statistic_are_not_more_than_the_bound(ordered: bool) -> None:
+    sizes, levels = np.array([5.0, 20, 3, 42]), np.array([40.0, 20, 10])
+    codes = _level_codes(levels, ordered)
+    tables = random_table(sizes.astype(int), levels.astype(int), seed=0).rvs(20000)
+    stats = (((tables @ codes) ** 2).sum(axis=2) / sizes).sum(axis=1)
+    for stat in np.quantile(stats, [0.1, 0.5, 0.9, 0.99, 1]):
+        assert (stats >= stat).mean() <= _shuffled_stat_tail(sizes, levels, codes, stat) + 0.01
